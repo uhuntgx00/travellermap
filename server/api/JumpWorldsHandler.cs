@@ -1,76 +1,61 @@
-﻿using System.Collections.Generic;
-using System.Xml;
+﻿#nullable enable
+using Maps.Utilities;
+using System.Collections.Generic;
+using System.Web;
 using System.Xml.Serialization;
 
-namespace Maps.API
-{
-    public class JumpWorldsHandler : DataHandlerBase
-    {
-        public override string DefaultContentType { get { return System.Net.Mime.MediaTypeNames.Text.Xml; } }
-        protected override string ServiceName { get { return "jumpworlds"; } }
+namespace Maps.API {
+  internal class JumpWorldsHandler : DataHandlerBase {
+    protected override DataResponder GetResponder(HttpContext context) => new Responder(context);
 
-        public override void Process(System.Web.HttpContext context)
-        {
-            // NOTE: This (re)initializes a static data structure used for 
-            // resolving names into sector locations, so needs to be run
-            // before any other objects (e.g. Worlds) are loaded.
-            ResourceManager resourceManager = new ResourceManager(context.Server, context.Cache);
+    private class Responder : DataResponder {
+      public Responder(HttpContext context) : base(context) { }
+      public override string DefaultContentType => ContentTypes.Text.Xml;
 
-            //
-            // Jump
-            //
-            int jump = Util.Clamp(GetIntOption(context, "jump", 6), 0, 12);
+      public override void Process(ResourceManager resourceManager) {
+        // NOTE: This (re)initializes a static data structure used for 
+        // resolving names into sector locations, so needs to be run
+        // before any other objects (e.g. Worlds) are loaded.
+        SectorMap.Milieu map = SectorMap.ForMilieu(GetStringOption("milieu"));
 
-            //
-            // Coordinates
-            //
-            SectorMap map = SectorMap.FromName(SectorMap.DefaultSetting, resourceManager);
-            Location loc = new Location(map.FromName("Spinward Marches").Location, 1910);
+        //
+        // Jump
+        //
+        int jump = GetIntOption("jump", 6).Clamp(0, 12);
 
-            if (HasOption(context, "sector") && HasOption(context, "hex"))
-            {
-                string sectorName = GetStringOption(context, "sector");
-                int hex = GetIntOption(context, "hex", 0);
-                Sector sector = map.FromName(sectorName);
-                if (sector == null)
-                {
-                    SendError(context.Response, 404, "Not Found", string.Format("The specified sector '{0}' was not found.", sectorName));
-                    return;
-                }
-                loc = new Location(sector.Location, hex);
-            }
-            else if (HasOption(context, "sx") && HasOption(context, "sy") && HasOption(context, "hx") && HasOption(context, "hy"))
-            {
-                int sx = GetIntOption(context, "sx", 0);
-                int sy = GetIntOption(context, "sy", 0);
-                int hx = GetIntOption(context, "hx", 0);
-                int hy = GetIntOption(context, "hy", 0);
-                loc = new Location(map.FromLocation(sx, sy).Location, hx * 100 + hy);
-            }
-            else if (HasOption(context, "x") && HasOption(context, "y"))
-            {
-                loc = Astrometrics.CoordinatesToLocation(GetIntOption(context, "x", 0), GetIntOption(context, "y", 0));
-            }
+        //
+        // Coordinates
+        //
+        Location loc = Location.Empty;
 
-            Selector selector = new HexSelector(map, resourceManager, loc, jump);
+        if (HasOption("sector") && HasOption("hex")) {
+          string sectorName = GetStringOption("sector")!;
+          int hex = GetIntOption("hex", 0);
+          Sector sector = map.FromName(sectorName) ??
+              throw new HttpError(404, "Not Found", $"The specified sector '{sectorName}' was not found.");
 
-            Result data = new Result();
-            data.Worlds.AddRange(selector.Worlds);
-            SendResult(context, data);
+          loc = new Location(sector.Location, hex);
+        } else if (HasLocation()) {
+          loc = GetLocation();
         }
 
+        Selector selector = new HexSelector(map, resourceManager, loc, jump);
 
-        [XmlRoot(ElementName = "JumpWorlds")]
-        // public for XML serialization
-        public class Result
-        {
-            public Result()
-            {
-                Worlds = new List<World>();
-            }
-
-            [XmlElement("World")]
-            public List<World> Worlds { get; set; }
-        }
+        var data = new Results.JumpWorldsResult();
+        data.Worlds.AddRange(selector.Worlds);
+        SendResult(data);
+      }
     }
+  }
+}
+
+namespace Maps.API.Results {
+#nullable disable
+  [XmlRoot(ElementName = "JumpWorlds")]
+  // public for XML serialization
+  public class JumpWorldsResult {
+    [XmlElement("World")]
+    public List<World> Worlds { get; } = new List<World>();
+  }
+#nullable restore
 }

@@ -1,182 +1,168 @@
-﻿using System;
-using System.Drawing;
-using System.Globalization;
+﻿#nullable enable
+using Maps.Utilities;
 using System.Linq;
+using System.Web;
 using System.Xml.Serialization;
 
-namespace Maps.API
-{
-    public class CreditsHandler : DataHandlerBase
-    {
-        public override string DefaultContentType { get { return System.Net.Mime.MediaTypeNames.Text.Xml; } }
-        protected override string ServiceName { get { return "credits"; } }
+namespace Maps.API {
+  internal class CreditsHandler : DataHandlerBase {
+    protected override DataResponder GetResponder(HttpContext context) => new Responder(context);
 
-        public override void Process(System.Web.HttpContext context)
-        {
-            ResourceManager resourceManager = new ResourceManager(context.Server, context.Cache);
+    private class Responder : DataResponder {
+      public Responder(HttpContext context) : base(context) { }
+      public override string DefaultContentType => ContentTypes.Text.Xml;
 
-            // NOTE: This (re)initializes a static data structure used for 
-            // resolving names into sector locations, so needs to be run
-            // before any other objects (e.g. Worlds) are loaded.
-            SectorMap map = SectorMap.FromName(SectorMap.DefaultSetting, resourceManager);
-            Location loc = new Location(map.FromName("Spinward Marches").Location, 1910);
+      public override void Process(ResourceManager resourceManager) {
+        // NOTE: This (re)initializes a static data structure used for 
+        // resolving names into sector locations, so needs to be run
+        // before any other objects (e.g. Worlds) are loaded.
+        SectorMap.Milieu map = SectorMap.ForMilieu(GetStringOption("milieu"));
+        Location loc = Location.Empty;
 
-            if (HasOption(context, "sector"))
-            {
-                string sectorName = GetStringOption(context, "sector");
-                Sector sec = map.FromName(sectorName);
-                if (sec == null)
-                {
-                    SendError(context.Response, 404, "Not Found", String.Format("The specified sector '{0}' was not found.", sectorName));
-                    return;
-                }
+        if (HasOption("sector")) {
+          string sectorName = GetStringOption("sector")!;
+          Sector sec = map.FromName(sectorName) ??
+              throw new HttpError(404, "Not Found", $"The specified sector '{sectorName}' was not found.");
 
-                int hex = GetIntOption(context, "hex", Astrometrics.SectorCentralHex);
-                loc = new Location(sec.Location, hex);
-            }
-            else if (HasOption(context, "sx") && HasOption(context, "sy"))
-            {
-                int sx = GetIntOption(context, "sx", 0);
-                int sy = GetIntOption(context, "sy", 0);
-                int hx = GetIntOption(context, "hx", 0);
-                int hy = GetIntOption(context, "hy", 0);
-                loc = new Location(map.FromLocation(sx, sy).Location, hx * 100 + hy);
-            }
-            else if (HasOption(context, "x") && HasOption(context, "y"))
-            {
-                loc = Astrometrics.CoordinatesToLocation(GetIntOption(context, "x", 0), GetIntOption(context, "y", 0));
-            }
-
-            if (loc.HexLocation.IsEmpty)
-                loc.HexLocation = new Point(Astrometrics.SectorWidth / 2, Astrometrics.SectorHeight / 2);
-
-            Sector sector = map.FromLocation(loc.SectorLocation.X, loc.SectorLocation.Y);
-
-            Result data = new Result();
-
-            if (sector != null)
-            {
-                // TODO: Multiple names
-                foreach (var name in sector.Names.Take(1))
-                    data.SectorName = name.Text;
-                
-                // Raw HTML credits
-                data.Credits = sector.Credits == null ? null : sector.Credits.Trim();
-
-                // Product info
-                if (sector.Products.Count > 0)
-                {
-                    data.ProductPublisher = sector.Products[0].Publisher;
-                    data.ProductTitle = sector.Products[0].Title;
-                    data.ProductAuthor = sector.Products[0].Author;
-                    data.ProductRef = sector.Products[0].Ref;
-                }
-
-                // Tags
-                data.SectorTags = sector.TagString;
-
-                //
-                // Sector Credits
-                //
-                data.SectorAuthor = sector.Author;
-                data.SectorSource = sector.Source;
-                data.SectorPublisher = sector.Publisher;
-                data.SectorCopyright = sector.Copyright;
-                data.SectorRef = sector.Ref;
-                data.SectorEra = sector.Era;
-
-                if (sector.DataFile != null)
-                {
-                    data.SectorAuthor = sector.DataFile.Author ?? data.SectorAuthor;
-                    data.SectorSource = sector.DataFile.Source ?? data.SectorSource;
-                    data.SectorPublisher = sector.DataFile.Publisher ?? data.SectorPublisher;
-                    data.SectorCopyright = sector.DataFile.Copyright ?? data.SectorCopyright;
-                    data.SectorRef = sector.DataFile.Ref ?? data.SectorRef;
-                    data.SectorEra = sector.DataFile.Era ?? data.SectorEra;
-                }
-
-                //
-                // Subsector Credits
-                //
-                int ssx = (loc.HexLocation.X - 1) / Astrometrics.SubsectorWidth;
-                int ssy = (loc.HexLocation.Y - 1) / Astrometrics.SubsectorHeight;
-                int ssi = ssx + ssy * 4;
-                Subsector ss = sector[ssi];
-                if (ss != null)
-                {
-                    data.SubsectorIndex = ss.Index;
-                    data.SubsectorName = ss.Name;
-                }
-
-                //
-                // Routes Credits
-                //
-
-
-                //
-                // World Data
-                // 
-                WorldCollection worlds = sector.GetWorlds(resourceManager);
-                if (worlds != null)
-                {
-                    World world = worlds[loc.HexLocation.X, loc.HexLocation.Y];
-                    if (world != null)
-                    {
-                        data.WorldName = world.Name;
-                        data.WorldHex = world.Hex;
-                        data.WorldUwp = world.UWP;
-                        data.WorldRemarks = world.Remarks;
-                        data.WorldIx = world.Importance;
-                        data.WorldEx = world.Economic;
-                        data.WorldCx = world.Cultural;
-                        data.WorldPbg = world.PBG;
-                        data.WorldAllegiance = sector.GetAllegianceFromCode(world.Allegiance).T5Code;
-                    }
-                }
-            }
-
-            SendResult(context, data);
+          int hex = GetIntOption("hex", Astrometrics.SectorCentralHex);
+          loc = new Location(sec.Location, hex);
+        } else if (HasLocation()) {
+          loc = GetLocation();
         }
 
-        [XmlRoot(ElementName = "Data")]
-        // public for XML serialization
-        public class Result
-        {
-            public string Credits { get; set; }
+        if (loc.Hex.IsEmpty)
+          loc.Hex = Astrometrics.SectorCenter;
 
-            public string SectorName { get; set; }
-            public string SectorAuthor { get; set; }
-            public string SectorSource { get; set; }
-            public string SectorPublisher { get; set; }
-            public string SectorCopyright { get; set; }
-            public string SectorRef { get; set; }
-            public string SectorEra { get; set; }
-            public string SectorTags { get; set; }
+        Sector? sector = map.FromLocation(loc.Sector.X, loc.Sector.Y);
 
-            public string RouteCredits { get; set; }
+        var data = new Results.CreditsResult();
 
-            public string SubsectorName { get; set; }
-            public string SubsectorIndex { get; set; }
-            public string SubsectorCredits { get; set; }
+        if (sector != null) {
+          data.SectorX = sector.X;
+          data.SectorY = sector.Y;
 
-            public string WorldName { get; set; }
-            public string WorldHex { get; set; }
-            public string WorldUwp { get; set; }
-            public string WorldRemarks { get; set; }
-            public string WorldIx { get; set; }
-            public string WorldEx { get; set; }
-            public string WorldCx { get; set; }
-            public string WorldPbg { get; set; }
-            public string WorldAllegiance { get; set; }
+          // TODO: Multiple names
+          foreach (var name in sector.Names.Take(1))
+            data.SectorName = name.Text;
 
-            public string WorldCredits { get; set; }
-            public string LandGrabTitle { get; set; }
-            public string LandGrabURL { get; set; }
+          // Raw HTML credits
+          data.Credits = sector.Credits?.Trim();
 
-            public string ProductPublisher { get; set; }
-            public string ProductTitle { get; set; }
-            public string ProductAuthor { get; set; }
-            public string ProductRef { get; set; }
+          // Product info
+          if (sector.Products.Count > 0) {
+            data.ProductPublisher = sector.Products[0].Publisher;
+            data.ProductTitle = sector.Products[0].Title;
+            data.ProductAuthor = sector.Products[0].Author;
+            data.ProductRef = sector.Products[0].Ref;
+            data.ProductImage = sector.Products[0].Image;
+          }
+
+          // Tags
+          data.SectorTags = sector.TagString;
+
+          //
+          // Sector Credits
+          //
+          data.SectorAuthor = sector.Author;
+          data.SectorSource = sector.Source;
+          data.SectorPublisher = sector.Publisher;
+          data.SectorCopyright = sector.Copyright;
+          data.SectorRef = sector.Ref;
+          data.SectorMilieu = sector.CanonicalMilieu;
+
+          if (sector.DataFile != null) {
+            data.SectorAuthor = sector.DataFile.Author ?? data.SectorAuthor;
+            data.SectorSource = sector.DataFile.Source ?? data.SectorSource;
+            data.SectorPublisher = sector.DataFile.Publisher ?? data.SectorPublisher;
+            data.SectorCopyright = sector.DataFile.Copyright ?? data.SectorCopyright;
+            data.SectorRef = sector.DataFile.Ref ?? data.SectorRef;
+            data.SectorMilieu = sector.CanonicalMilieu;
+          }
+
+          //
+          // Subsector Credits
+          //
+          int ssx = (loc.Hex.X - 1) / Astrometrics.SubsectorWidth;
+          int ssy = (loc.Hex.Y - 1) / Astrometrics.SubsectorHeight;
+          int ssi = ssx + ssy * 4;
+          Subsector ss = sector.Subsector(ssi);
+          if (ss != null) {
+            data.SubsectorIndex = ss.Index;
+            data.SubsectorName = ss.Name;
+          }
+
+          //
+          // Routes Credits
+          //
+
+
+          //
+          // World Data
+          // 
+          WorldCollection? worlds = sector.GetWorlds(resourceManager);
+          if (worlds != null) {
+            World world = worlds[loc.Hex];
+            if (world != null) {
+              data.WorldName = world.Name;
+              data.WorldHex = world.Hex;
+              data.WorldUwp = world.UWP;
+              data.WorldRemarks = world.Remarks;
+              data.WorldIx = world.Importance;
+              data.WorldEx = world.Economic;
+              data.WorldCx = world.Cultural;
+              data.WorldPbg = world.PBG;
+              data.WorldAllegiance = sector.GetAllegianceFromCode(world.Allegiance)?.T5Code ?? "";
+            }
+          }
         }
+
+        SendResult(data);
+      }
     }
+  }
+}
+
+namespace Maps.API.Results {
+#nullable disable
+  [XmlRoot(ElementName = "Data")]
+  // public for XML serialization
+  public class CreditsResult {
+    public string Credits { get; set; }
+
+    public int SectorX { get; set; }
+    public int SectorY { get; set; }
+    public string SectorName { get; set; }
+    public string SectorAuthor { get; set; }
+    public string SectorSource { get; set; }
+    public string SectorPublisher { get; set; }
+    public string SectorCopyright { get; set; }
+    public string SectorRef { get; set; }
+    public string SectorMilieu { get; set; }
+    public string SectorTags { get; set; }
+
+    public string RouteCredits { get; set; }
+
+    public string SubsectorName { get; set; }
+    public string SubsectorIndex { get; set; }
+    public string SubsectorCredits { get; set; }
+
+    public string WorldName { get; set; }
+    public string WorldHex { get; set; }
+    public string WorldUwp { get; set; }
+    public string WorldRemarks { get; set; }
+    public string WorldIx { get; set; }
+    public string WorldEx { get; set; }
+    public string WorldCx { get; set; }
+    public string WorldPbg { get; set; }
+    public string WorldAllegiance { get; set; }
+
+    public string WorldCredits { get; set; }
+
+    public string ProductPublisher { get; set; }
+    public string ProductTitle { get; set; }
+    public string ProductAuthor { get; set; }
+    public string ProductRef { get; set; }
+    public string ProductImage { get; set; }
+  }
+#nullable restore
 }

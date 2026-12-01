@@ -1,4 +1,8 @@
-﻿using Json;
+﻿#nullable enable
+using Json;
+using Maps.API.Results;
+using Maps.Search;
+using Maps.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -7,222 +11,234 @@ using System.Web;
 using System.Xml;
 using System.Xml.Serialization;
 
-namespace Maps.API
-{
-    public class SearchHandler : DataHandlerBase
-    {
-        public override string DefaultContentType { get { return System.Net.Mime.MediaTypeNames.Text.Xml; } }
+namespace Maps.API {
+  internal class SearchHandler : DataHandlerBase {
+    protected override DataResponder GetResponder(HttpContext context) => new Responder(context);
 
-        private static Dictionary<string, string> SpecialSearches = new Dictionary<string, string>(StringComparer.InvariantCultureIgnoreCase) {
-            { @"(default)", @"~/res/search/Default.json"},
-            { @"(grand tour)", @"~/res/search/GrandTour.json"},
-            { @"(arrival vengeance)", @"~/res/search/ArrivalVengeance.json"},
-            { @"(far frontiers)", @"~/res/search/FarFrontiers.json"},
-            { @"(cirque)", @"~/res/search/Cirque.json"}
-        };
+    private class Responder : DataResponder {
+      public Responder(HttpContext context) : base(context) { }
+      public override string DefaultContentType => ContentTypes.Text.Xml;
 
-        private static Regex UWP_REGEXP = new Regex(@"^\w{7}-\w$");
+      private static readonly Regex SPECIAL_REGEXP = new Regex(@"\(([A-Za-z0-9 ]+)\)", RegexOptions.Compiled);
+      private static readonly Regex UWP_REGEXP = new Regex(@"^\w{7}-\w$", RegexOptions.Compiled);
 
-        protected override string ServiceName { get { return "search"; } }
+      public override void Process(ResourceManager resourceManager) {
+        string query = Context.Request.QueryString["q"];
+        if (query == null)
+          return;
 
-        public override void Process(HttpContext context)
-        {
-            string query = context.Request.QueryString["q"];
-            if (query == null)
-                return;
-
-            // Look for special searches
-            if (SpecialSearches.ContainsKey(query))
-            {
-                string path = SpecialSearches[query];
-
-                if (context.Request.QueryString["jsonp"] != null)
-                {
-                    // TODO: Does this include the JSONP headers?
-                    SendFile(context, JsonConstants.MediaType, path);
-                    return;
-                }
-
-                if (Accepts(context, JsonConstants.MediaType))
-                {
-                    SendFile(context, JsonConstants.MediaType, path);
-                    return;
-                }
-                return;
-            }
-
-            //
-            // Do the search
-            //
-            ResourceManager resourceManager = new ResourceManager(context.Server, context.Cache);
-            SectorMap map = SectorMap.FromName(SectorMap.DefaultSetting, resourceManager);
-
-            query = query.Replace('*', '%'); // Support * and % as wildcards
-            query = query.Replace('?', '_'); // Support ? and _ as wildcards
-
-            if (UWP_REGEXP.IsMatch(query))
-                query = "uwp:" + query;
-
-            const int NUM_RESULTS = 160;
-
-            var searchResults = SearchEngine.PerformSearch(query, resourceManager, SearchEngine.SearchResultsType.Default, NUM_RESULTS);
-
-            Results resultsList = new Results();
-
-            if (searchResults != null)
-            {
-                resultsList.AddRange(searchResults
-                    .Select(loc => Results.LocationToSearchResult(map, resourceManager, loc))
-                    .OfType<Results.SearchResultItem>()
-                    .OrderByDescending(item => item.Importance)
-                    .Take(NUM_RESULTS));
-            }
-
-            SendResult(context, resultsList);
+        // Look for special searches
+        var match = SPECIAL_REGEXP.Match(query);
+        if (match != null) {
+          string path = $"~/res/search/{match.Groups[1].Value.Replace(" ", String.Empty)}.json";
+          if (CheckFile(path) && ((Context.Request.QueryString["jsonp"] != null) || Accepts(Context, JsonConstants.MediaType))) {
+            SendFile(JsonConstants.MediaType, path);
+            return;
+          }
         }
 
-        [JsonName("Results")]
-        [XmlRoot(ElementName = "results")]
-        public class Results
-        {
-            public Results()
-            {
-                Items = new List<SearchResultItem>();
+        //
+        // Do the search
+        //
+        string? milieu = GetStringOption("milieu", SectorMap.DEFAULT_MILIEU);
+        SectorMap.Milieu map = SectorMap.ForMilieu(milieu);
+
+        int NUM_RESULTS;
+        IEnumerable<SearchResult> searchResults;
+        if (query == "(random world)") {
+          NUM_RESULTS = 1;
+          searchResults = SearchEngine.PerformSearch(milieu, null, SearchEngine.SearchResultsType.Worlds, NUM_RESULTS, random: true);
+        } else {
+          SearchEngine.SearchResultsType types = 0;
+          foreach (var type in GetStringsOption("types", new string[] { "default" })!) {
+            switch (type) {
+              case "worlds": types |= SearchEngine.SearchResultsType.Worlds; break;
+              case "subsectors": types |= SearchEngine.SearchResultsType.Subsectors; break;
+              case "sectors": types |= SearchEngine.SearchResultsType.Sectors; break;
+              case "labels": types |= SearchEngine.SearchResultsType.Labels; break;
+              case "default": types |= SearchEngine.SearchResultsType.Default; break;
             }
+          }
 
-            [XmlAttribute]
-            public int Count { get { return Items.Count; } set { /* We only want to serialize, not deserialize */ } }
+          query = query.Replace('*', '%'); // Support * and % as wildcards
+          query = query.Replace('?', '_'); // Support ? and _ as wildcards
 
-            // This is necessary to get "clean" XML serialization of a heterogeneous list;
-            // otherwise the output is sprinkled with xsi:type declarations and the base class
-            // is used as the element name
-            [XmlElement(ElementName = "world", Type = typeof(WorldResult))]
-            [XmlElement(ElementName = "subsector", Type = typeof(SubsectorResult))]
-            [XmlElement(ElementName = "sector", Type = typeof(SectorResult))]
+          if (UWP_REGEXP.IsMatch(query))
+            query = "uwp:" + query;
 
-            public List<SearchResultItem> Items { get; set; }
-
-            public void Add(SearchResultItem item)
-            {
-                Items.Add(item);
-            }
-            public void AddRange(IEnumerable<SearchResultItem> items)
-            {
-                Items.AddRange(items);
-            }
-
-            [JsonName("World")]
-            public class WorldResult : SearchResultItem
-            {
-                [XmlAttribute("hexX")]
-                public int HexX { get; set; }
-
-                [XmlAttribute("hexY")]
-                public int HexY { get; set; }
-
-                [XmlAttribute("sector")]
-                public string Sector { get; set; }
-
-                [XmlAttribute("uwp")]
-                public string Uwp { get; set; }
-            }
-
-            [JsonName("Subsector")]
-            public class SubsectorResult : SearchResultItem
-            {
-                [XmlAttribute("sector")]
-                public string Sector { get; set; }
-
-                [XmlAttribute("index")]
-                public string Index { get; set; }
-            }
-
-            [JsonName("Sector")]
-            [XmlRoot(ElementName = "sector")]
-            public class SectorResult : SearchResultItem
-            {
-            }
-
-            public class SearchResultItem
-            {
-                [XmlAttribute("sectorX")]
-                public int SectorX { get; set; }
-
-                [XmlAttribute("sectorY")]
-                public int SectorY { get; set; }
-
-                [XmlAttribute("name")]
-                public string Name { get; set; }
-
-                [XmlAttribute("sectorTags")]
-                public string SectorTags { get; set; }
-
-                [XmlIgnore, JsonIgnore]
-                public int? Importance { get; set; }
-            }
-
-            public static SearchResultItem LocationToSearchResult(SectorMap map, ResourceManager resourceManager, ItemLocation location)
-            {
-                if (location is WorldLocation)
-                {
-                    Sector sector;
-                    World world;
-                    ((WorldLocation)location).Resolve(map, resourceManager, out sector, out world);
-
-                    if (sector == null || world == null)
-                        return null;
-
-                    WorldResult r = new WorldResult();
-                    r.SectorX = sector.X;
-                    r.SectorY = sector.Y;
-                    r.SectorTags = sector.TagString;
-                    r.HexX = world.X;
-                    r.HexY = world.Y;
-                    r.Name = world.Name;
-                    r.Sector = sector.Names[0].Text;
-                    r.Uwp = world.UWP;
-                    r.Importance = world.ImportanceValue;
-
-                    return r;
-                }
-                else if (location is SubsectorLocation)
-                {
-                    Sector sector;
-                    Subsector subsector;
-                    ((SubsectorLocation)location).Resolve(map, out sector, out subsector);
-
-                    if (sector == null || subsector == null)
-                        return null;
-
-                    SubsectorResult r = new SubsectorResult();
-                    r.SectorX = sector.X;
-                    r.SectorY = sector.Y;
-                    r.SectorTags = sector.TagString;
-                    r.Name = subsector.Name;
-                    r.Index = subsector.Index;
-                    r.Sector = sector.Names[0].Text;
-
-                    return r;
-                }
-                else if (location is SectorLocation)
-                {
-                    Sector sector = ((SectorLocation)location).Resolve(map);
-
-                    if (sector == null)
-                        return null;
-
-                    SectorResult r = new SectorResult();
-                    r.SectorX = sector.X;
-                    r.SectorY = sector.Y;
-                    r.SectorTags = sector.TagString;
-                    r.Name = sector.Names[0].Text;
-
-                    return r;
-                }
-
-                return null;
-            }
+          NUM_RESULTS = 160;
+          searchResults = SearchEngine.PerformSearch(milieu, query, types, NUM_RESULTS);
         }
 
+        SearchResults resultsList = new SearchResults();
+
+        if (searchResults != null) {
+          resultsList.AddRange(searchResults
+              .Select(loc => SearchResults.SearchResultToItem(map, resourceManager, loc))
+              .OfType<SearchResults.Item>()
+              .OrderByDescending(item => item.Importance)
+              .Take(NUM_RESULTS));
+        }
+
+        SendResult(resultsList);
+      }
     }
+  }
+}
+
+namespace Maps.API.Results {
+#nullable disable
+  [JsonName("Results")]
+  [XmlRoot(ElementName = "results")]
+  public class SearchResults {
+    [XmlAttribute]
+    public int Count { get => Items.Count; set { /* We only want to serialize, not deserialize */ } }
+
+    // This is necessary to get "clean" XML serialization of a heterogeneous list;
+    // otherwise the output is sprinkled with xsi:type declarations and the base class
+    // is used as the element name
+    [XmlElement(ElementName = "world", Type = typeof(WorldResult))]
+    [XmlElement(ElementName = "subsector", Type = typeof(SubsectorResult))]
+    [XmlElement(ElementName = "sector", Type = typeof(SectorResult))]
+    [XmlElement(ElementName = "label", Type = typeof(LabelResult))]
+
+    public List<Item> Items { get; } = new List<Item>();
+
+    public void Add(Item item) {
+      Items.Add(item);
+    }
+    public void AddRange(IEnumerable<Item> items) {
+      Items.AddRange(items);
+    }
+
+    [JsonName("World")]
+    public class WorldResult : Item {
+      [XmlAttribute("hexX")]
+      public int HexX { get; set; }
+
+      [XmlAttribute("hexY")]
+      public int HexY { get; set; }
+
+      [XmlAttribute("sector")]
+      public string Sector { get; set; }
+
+      [XmlAttribute("uwp")]
+      public string Uwp { get; set; }
+    }
+
+    [JsonName("Subsector")]
+    public class SubsectorResult : Item {
+      [XmlAttribute("sector")]
+      public string Sector { get; set; }
+
+      [XmlAttribute("index")]
+      public string Index { get; set; }
+    }
+
+    [JsonName("Sector")]
+    [XmlRoot(ElementName = "sector")]
+    public class SectorResult : Item {
+    }
+
+    [JsonName("Label")]
+    [XmlRoot(ElementName = "Label")]
+    public class LabelResult : Item {
+      [XmlAttribute("hexX")]
+      public int HexX { get; set; }
+
+      [XmlAttribute("hexY")]
+      public int HexY { get; set; }
+
+      [XmlAttribute("radius")]
+      public double Scale { get; set; }
+    }
+
+    public abstract class Item {
+      [XmlAttribute("sectorX")]
+      public int SectorX { get; set; }
+
+      [XmlAttribute("sectorY")]
+      public int SectorY { get; set; }
+
+      [XmlAttribute("name")]
+      public string Name { get; set; }
+
+      [XmlAttribute("sectorTags")]
+      public string SectorTags { get; set; }
+
+      internal int? Importance { get; set; }
+    }
+
+    internal static Item SearchResultToItem(SectorMap.Milieu map, ResourceManager resourceManager, SearchResult result) {
+      if (result is Search.WorldResult worldResult) {
+        worldResult.Resolve(map, resourceManager, out Sector sector, out World world);
+
+        if (sector == null || world == null)
+          return null;
+
+        return new WorldResult() {
+          SectorX = sector.X,
+          SectorY = sector.Y,
+          SectorTags = sector.TagString,
+          HexX = world.X,
+          HexY = world.Y,
+          Name = world.Name,
+          Sector = sector.Names[0].Text,
+          Uwp = world.UWP,
+          Importance = world.ImportanceValue
+        };
+      }
+
+      if (result is Search.SubsectorResult subsectorResult) {
+        subsectorResult.Resolve(map, out Sector sector, out Subsector subsector);
+
+        if (sector == null || subsector == null)
+          return null;
+
+        return new SubsectorResult() {
+          SectorX = sector.X,
+          SectorY = sector.Y,
+          SectorTags = sector.TagString,
+          Name = subsector.Name,
+          Index = subsector.Index,
+          Sector = sector.Names[0].Text
+        };
+      }
+
+      if (result is Search.SectorResult sectorResult) {
+        Sector sector = sectorResult.Resolve(map);
+
+        if (sector == null)
+          return null;
+
+        return new SectorResult() {
+          SectorX = sector.X,
+          SectorY = sector.Y,
+          SectorTags = sector.TagString,
+          Name = sector.Names[0].Text
+        };
+      }
+
+      if (result is Search.LabelResult label) {
+        Location l = Astrometrics.CoordinatesToLocation(label.Coords);
+        Sector sector = label.Resolve(map);
+
+        return new LabelResult() {
+          Name = label.Label,
+          SectorX = l.Sector.X,
+          SectorY = l.Sector.Y,
+          HexX = l.Hex.X,
+          HexY = l.Hex.Y,
+          Scale =
+                label.Radius > 80 ? 4 :
+                label.Radius > 40 ? 8 :
+                label.Radius > 20 ? 32 : 64,
+          SectorTags = sector?.TagString
+        };
+      }
+
+      throw new ArgumentException($"Unexpected result type: {result.GetType().Name}", nameof(result));
+    }
+  }
+#nullable restore
 }

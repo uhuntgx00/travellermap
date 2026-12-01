@@ -1,34 +1,23 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
+﻿#nullable enable
 using System.IO;
-using System.Xml.Serialization;
 
-namespace Maps.Serialization
-{
-    public abstract class SectorMetadataSerializer
-    {
-        public abstract void Serialize(TextWriter writer, Sector sector);
+namespace Maps.Serialization {
+  internal abstract class SectorMetadataSerializer {
+    public abstract void Serialize(TextWriter writer, Sector sector);
 
-        public static SectorMetadataSerializer ForType(string mediaType)
-        {
-            switch (mediaType)
-            {
-                case "MSEC": return new MSECSerializer();
-                case "XML":
-                default: return new XMLSectorMetadataSerializer();
-            }
-        }
+    public static SectorMetadataSerializer ForType(string mediaType) =>
+        mediaType switch {
+          "MSEC" => new MSECSerializer(),
+          "XML" => new XmlSectorMetadataSerializer(),
+          _ => new XmlSectorMetadataSerializer(),
+        };
+  }
+
+  // NOTE: This is unused; see SectorMetaDataHandler
+  internal class XmlSectorMetadataSerializer : SectorMetadataSerializer {
+    public override void Serialize(TextWriter writer, Sector sector) {
+      throw new System.ApplicationException("Not Implemented");
     }
-
-    // NOTE: This is unused; see SectorMetaDataHandler
-    public class XMLSectorMetadataSerializer : SectorMetadataSerializer
-    {
-        public override void Serialize(TextWriter writer, Sector sector)
-        {
-            XmlSerializer xs = new XmlSerializer(typeof(Sector));
-            xs.Serialize(writer, sector);
-        }
-    }
+  }
 
 }

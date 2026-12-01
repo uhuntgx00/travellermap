@@ -28,8 +28,10 @@
     </FileUpgradeFlags>
     <UpgradeBackupLocation>
     </UpgradeBackupLocation>
-    <OldToolsVersion>4.0</OldToolsVersion>
-    <TargetFrameworkVersion>v4.5.1</TargetFrameworkVersion>
+    <OldToolsVersion>12.0</OldToolsVersion>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <LangVersion>8.0</LangVersion>
+    <Nullable>enable</Nullable>
     <UseIISExpress>true</UseIISExpress>
     <IISExpressSSLPort />
     <IISExpressAnonymousAuthentication />
@@ -37,6 +39,7 @@
     <IISExpressUseClassicPipelineMode />
     <TargetFrameworkProfile />
     <UseGlobalApplicationHostFile />
+    <Use64BitIISExpress />
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <OutputPath>bin\</OutputPath>
@@ -62,6 +65,7 @@
     <ErrorReport>prompt</ErrorReport>
     <UseVSHostingProcess>true</UseVSHostingProcess>
     <Prefer32Bit>false</Prefer32Bit>
+    <CodeAnalysisRuleSet>Maps.ruleset</CodeAnalysisRuleSet>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
     <OutputPath>bin\</OutputPath>
@@ -87,11 +91,11 @@
     <ErrorReport>prompt</ErrorReport>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
+    <CodeAnalysisRuleSet>Maps.ruleset</CodeAnalysisRuleSet>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="PdfSharp, Version=1.32.2608.0, Culture=neutral, PublicKeyToken=f94615aa0424f9eb, processorArchitecture=MSIL">
-      <SpecificVersion>False</SpecificVersion>
-      <HintPath>..\PDFsharp\code\PdfSharp\bin\Release\PdfSharp.dll</HintPath>
+    <Reference Include="PdfSharp-gdi">
+      <HintPath>..\PDFsharp-1.5\src\PdfSharp-gdi\bin\Release\PdfSharp-gdi.dll</HintPath>
     </Reference>
     <Reference Include="System">
       <Name>System</Name>
@@ -123,304 +127,46 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="GlobalSuppressions.cs" />
+    <Compile Include="server\admin\RoutesHandler.cs" />
+    <Compile Include="server\api\CodesHandler.cs" />
+    <Compile Include="server\api\RouteHandler.cs" />
+    <Compile Include="server\graphics\AbstractGraphics.cs" />
+    <Compile Include="server\graphics\BitmapGraphics.cs" />
+    <Compile Include="server\graphics\PdfSharpGraphics.cs" />
+    <Compile Include="server\graphics\SVGGraphics.cs" />
+    <Compile Include="server\http\Modules.cs" />
+    <Compile Include="server\http\Routing.cs" />
+    <Compile Include="server\search\SearchEngine.cs" />
+    <Compile Include="server\search\SearchResult.cs" />
+    <Compile Include="server\SectorMap.cs" />
+    <Compile Include="server\utilities\ColorUtil.cs" />
+    <Compile Include="server\utilities\Json.cs" />
+    <Compile Include="server\utilities\PathFinder.cs" />
+    <Compile Include="server\utilities\Util.cs" />
     <Compile Include="server\WorldCollection.cs" />
     <Content Include="404.html" />
-    <Content Include="borders\bd_images\image001.gif" />
-    <Content Include="borders\bd_images\image003.jpg" />
-    <Content Include="borders\bd_images\image004.gif" />
-    <Content Include="borders\bd_images\image005.gif" />
-    <Content Include="borders\bd_images\image006.gif" />
-    <Content Include="borders\bd_images\image007.gif" />
-    <Content Include="borders\bd_images\image008.gif" />
-    <Content Include="borders\bd_images\image009.gif" />
-    <Content Include="borders\bd_images\image010.gif" />
-    <Content Include="borders\bd_images\image011.gif" />
-    <Content Include="borders\bd_images\image012.gif" />
-    <Content Include="borders\bd_images\image013.gif" />
-    <Content Include="borders\bd_images\image014.gif" />
-    <Content Include="borders\bd_images\image016.jpg" />
-    <Content Include="borders\bd_images\image018.jpg" />
-    <Content Include="borders\bd_images\image019.gif" />
-    <Content Include="borders\bd_images\image020.gif" />
-    <Content Include="borders\bd_images\image021.gif" />
-    <Content Include="borders\bd_images\image022.gif" />
-    <Content Include="borders\bd_images\image023.gif" />
-    <Content Include="borders\borders.js" />
-    <Content Include="borders\default.htm" />
-    <Content Include="borders\demo.htm" />
-    <Content Include="borders\doc.htm" />
-    <Content Include="borders\regen.htm" />
-    <Content Include="doc\about.html" />
-    <Content Include="doc\api.html" />
-    <Content Include="doc\credits.html" />
-    <Content Include="doc\fileformats.html" />
-    <Content Include="doc\secondsurvey.html" />
-    <Content Include="doc\submit.html" />
-    <Content Include="doc\trader_format.html" />
+    <Content Include="borders\**\*.*" />
+    <Content Include="doc\**\*.*" />
+    <Content Include="lib\**\*.*" />
+    <Content Include="make\**\*.*" />
+    <Content Include="print\**\*.*" />
+    <Content Include="res\**\*.*" />
+    <Content Include="test\**\*.*" />
+    <Content Include="tools\**\*.*" />
     <Content Include="Global.asax" />
-    <Content Include="index.css" />
-    <Content Include="lib\lightbox\lightbox.css" />
-    <Content Include="lib\lightbox\lightbox.js" />
-    <Content Include="lib\polyfill\experimental\fetch.js" />
-    <Content Include="lib\polyfill\polyfill.js" />
-    <Content Include="lib\polyfill\polyfill.min.js" />
-    <Content Include="make\booklet.html" />
-    <Content Include="make\booklet.js" />
-    <Content Include="make\borders.html" />
-    <Content Include="make\borders.js" />
-    <Content Include="make\path.html" />
-    <Content Include="make\path.js" />
-    <Content Include="make\post.js" />
-    <Content Include="make\poster.html" />
-    <Content Include="make\routes.html" />
-    <Content Include="res\Candy\Galaxy.jpg" />
-    <Content Include="res\Candy\Galaxy.png" />
-    <Content Include="res\Candy\Galaxy_Gray.png" />
-    <Content Include="res\Candy\Nebula.png" />
-    <Content Include="res\Candy\README.txt" />
-    <Content Include="res\Candy\Rifts.png" />
-    <Content Include="res\Candy\worlds\Core 0140.png" />
-    <Content Include="res\Candy\worlds\Corridor 1511.png" />
-    <Content Include="res\Candy\worlds\README.txt" />
-    <Content Include="res\Candy\worlds\Solomani Rim 1827.png" />
-    <Content Include="res\Candy\worlds\Spinward Marches 1910.png" />
-    <Content Include="res\faraway.xml" />
-    <Content Include="res\legend.xml" />
-    <Content Include="res\markers\beowulf.png" />
-    <Content Include="res\markers\fartrader.png" />
-    <Content Include="res\markers\README.txt" />
-    <Content Include="res\markers\scout.png" />
-    <Content Include="res\markers\submerchant.png" />
-    <Content Include="res\Sectors\Alpha Crucis.xml" />
-    <Content Include="res\Sectors\Amderstun.xml" />
-    <Content Include="res\Sectors\Amdukan.xml" />
-    <Content Include="res\Sectors\Antares.xml" />
-    <Content Include="res\Sectors\Arzul.xml" />
-    <Content Include="res\Sectors\Avereguar.xml" />
-    <Content Include="res\Sectors\Beyond.xml" />
-    <Content Include="res\Sectors\blaskon.xml" />
-    <Content Include="res\Sectors\Centrax.xml">
-      <SubType>Designer</SubType>
-    </Content>
-    <Content Include="res\Sectors\Chtierabl.xml" />
-    <Content Include="res\Sectors\Core.xml" />
-    <Content Include="res\Sectors\Corridor.xml" />
-    <Content Include="res\Sectors\Crucis Margin.xml" />
-    <Content Include="res\Sectors\Dagudashaag.xml">
-      <SubType>Designer</SubType>
-    </Content>
-    <Content Include="res\Sectors\Daibei.xml" />
-    <Content Include="res\Sectors\Dark Nebula.xml" />
-    <Content Include="res\Sectors\Delphi.xml" />
-    <Content Include="res\Sectors\Deneb.xml" />
-    <Content Include="res\Sectors\Diaspora.xml" />
-    <Content Include="res\Sectors\Ealiyasiyw.xml" />
-    <Content Include="res\Sectors\Empty Quarter.xml" />
-    <Content Include="res\Sectors\extolian.xml" />
-    <Content Include="res\Sectors\Far Frontiers.xml" />
-    <Content Include="res\Sectors\Faraway\Varan.xml">
-      <SubType>Designer</SubType>
-    </Content>
-    <Content Include="res\Sectors\Folgore.xml" />
-    <Content Include="res\Sectors\Foreven.xml" />
-    <Content Include="res\Sectors\Fornast.xml">
-      <SubType>Designer</SubType>
-    </Content>
-    <Content Include="res\Sectors\Gateway.xml" />
-    <Content Include="res\Sectors\Glimmerdrift.xml" />
-    <Content Include="res\Sectors\Gushemege.xml" />
-    <Content Include="res\Sectors\Gvurrdon.xml" />
-    <Content Include="res\Sectors\Gzirr!k%27l.xml">
-      <SubType>Designer</SubType>
-    </Content>
-    <Content Include="res\Sectors\Hinterworlds.xml" />
-    <Content Include="res\Sectors\Holowon.xml" />
-    <Content Include="res\Sectors\Ilelish.xml" />
-    <Content Include="res\Sectors\K%27trekreer.xml" />
-    <Content Include="res\Sectors\kidunal.xml" />
-    <Content Include="res\Sectors\Koog.txt" />
-    <Content Include="res\Sectors\Koog.xml" />
-    <Content Include="res\Sectors\Ley.xml">
-      <SubType>Designer</SubType>
-    </Content>
-    <Content Include="res\Sectors\Lishun.xml">
-      <SubType>Designer</SubType>
-    </Content>
-    <Content Include="res\Sectors\Magyar.xml" />
-    <Content Include="res\Sectors\Massilia.xml">
-      <SubType>Designer</SubType>
-    </Content>
-    <Content Include="res\Sectors\Mendan.xml" />
-    <Content Include="res\Sectors\Nooq.xml" />
-    <Content Include="res\Sectors\Old Expanses.xml">
-      <SubType>Designer</SubType>
-    </Content>
-    <Content Include="res\Sectors\Porlock.xml" />
-    <Content Include="res\Sectors\Reavers Deep.xml" />
-    <Content Include="res\Sectors\Reft.xml" />
-    <Content Include="res\Sectors\Ricenden.xml" />
-    <Content Include="res\Sectors\Riftspan Reaches.xml" />
-    <Content Include="res\Sectors\Solomani Rim.xml">
-      <SubType>Designer</SubType>
-    </Content>
-    <Content Include="res\Sectors\Spica.xml" />
-    <Content Include="res\Sectors\Spinward Marches.xml" />
-    <Content Include="res\Sectors\Star%27s End.xml" />
-    <Content Include="res\Sectors\Stiatlchepr.xml" />
-    <Content Include="res\Sectors\Theta Borealis.xml" />
-    <Content Include="res\Sectors\Trojan Reach.xml" />
-    <Content Include="res\Sectors\Vanguard Reaches.xml" />
-    <Content Include="res\Sectors\Verge.xml" />
-    <Content Include="res\Sectors\Vland.xml" />
-    <Content Include="res\Sectors\Wrenton.xml" />
-    <Content Include="res\Sectors\Yiklerzdanzh.xml" />
-    <Content Include="res\Sectors\Zarushagar.xml">
-      <SubType>Designer</SubType>
-    </Content>
-    <Content Include="res\Sectors\Zdiedeiant.xml" />
-    <Content Include="res\Sectors\Ziafrplians.xml">
-      <SubType>Designer</SubType>
-    </Content>
-    <EmbeddedResource Include="res\styles\otu.css" />
-    <Content Include="res\ui\ajax-loader.gif" />
-    <Content Include="res\ui\background.png" />
-    <Content Include="res\ui\background_light.png" />
-    <Content Include="res\ui\button-download.png" />
-    <Content Include="res\ui\button-gear.png" />
-    <Content Include="res\ui\button-home.png" />
-    <Content Include="res\ui\button-search.png" />
-    <Content Include="res\ui\button-share.png" />
-    <Content Include="res\ui\button-star.png" />
-    <Content Include="res\ui\button-upload.png" />
-    <Content Include="res\ui\CT_Logo_Color.png" />
-    <Content Include="res\ui\CT_Logo_Gray.png" />
-    <Content Include="res\ui\fb.png" />
-    <Content Include="res\ui\grab.cur" />
-    <Content Include="res\ui\grabbing.cur" />
-    <Content Include="res\ui\legend.html" />
-    <Content Include="res\ui\Legend_1003_atlas.png" />
-    <Content Include="res\ui\Legend_1003_candy.jpg" />
-    <Content Include="res\ui\Legend_1003_poster.png" />
-    <Content Include="res\ui\Legend_1003_print.png" />
-    <Content Include="res\ui\Legend_1006_atlas.png" />
-    <Content Include="res\ui\Legend_1006_candy.jpg" />
-    <Content Include="res\ui\Legend_1006_poster.png" />
-    <Content Include="res\ui\Legend_1006_print.png" />
-    <Content Include="res\ui\logo-flat-gray.png" />
-    <Content Include="res\ui\logo-flat.png" />
-    <Content Include="res\ui\logo-stacked-gray.png" />
-    <Content Include="res\ui\logo-stacked.png" />
-    <Content Include="res\ui\regina114.png" />
-    <Content Include="res\ui\regina120.png" />
-    <Content Include="res\ui\regina144.png" />
-    <Content Include="res\ui\regina152.png" />
-    <Content Include="res\ui\regina57.png" />
-    <Content Include="res\ui\regina72.png" />
-    <Content Include="res\ui\regina76.png" />
-    <Content Include="res\ui\sector-spinner.gif" />
-    <Content Include="res\ui\startup-1024x748.jpg" />
-    <Content Include="res\ui\startup-1536x2008.jpg" />
-    <Content Include="res\ui\startup-2048x1496.jpg" />
-    <Content Include="res\ui\startup-320x460.jpg" />
-    <Content Include="res\ui\startup-640x1096.jpg" />
-    <Content Include="res\ui\startup-640x920.jpg" />
-    <Content Include="res\ui\startup-768x1004.jpg" />
-    <Content Include="res\ui\style-atlas.png" />
-    <Content Include="res\ui\style-candy.png" />
-    <Content Include="res\ui\style-poster.png" />
-    <Content Include="res\ui\style-print.png" />
-    <Content Include="res\ui\youarehere.png" />
-    <Content Include="res\ui\youarehere_gray.png" />
     <Content Include="index.html" />
     <Content Include="index.js" />
-    <Content Include="res\credits.js" />
-    <Content Include="res\Vectors\CoreRoute.xml" />
-    <Content Include="res\Vectors\J4Route.xml" />
-    <Content Include="res\Vectors\J5Route.xml" />
-    <Content Include="res\AprilFools\Starburst.png" />
-    <Content Include="res\AprilFools\Starburst_Gray.png" />
-    <Content Include="res\world\cx.png" />
-    <Content Include="res\world\ex.png" />
-    <Content Include="res\world\uwp.png" />
-    <Content Include="test\APITest.html" />
-    <Content Include="test\APITest.js" />
-    <Content Include="test\ImageTest.html" />
-    <Content Include="test\ref1.png" />
-    <Content Include="test\ref10.png" />
-    <Content Include="test\ref11.png" />
-    <Content Include="test\ref12.png" />
-    <Content Include="test\ref13.png" />
-    <Content Include="test\ref14.png" />
-    <Content Include="test\ref15.png" />
-    <Content Include="test\ref16.png" />
-    <Content Include="test\ref17.png" />
-    <Content Include="test\ref18.png" />
-    <Content Include="test\ref19.png" />
-    <Content Include="test\ref2.png" />
-    <Content Include="test\ref20.png" />
-    <Content Include="test\ref21.png" />
-    <Content Include="test\ref22.png" />
-    <Content Include="test\ref23.png" />
-    <Content Include="test\ref24.png" />
-    <Content Include="test\ref25.png" />
-    <Content Include="test\ref26.png" />
-    <Content Include="test\ref27.png" />
-    <Content Include="test\ref28.jpg" />
-    <Content Include="test\ref29.png" />
-    <Content Include="test\ref3.png" />
-    <Content Include="test\ref30.png" />
-    <Content Include="test\ref31.png" />
-    <Content Include="test\ref32.png" />
-    <Content Include="test\ref33.jpg" />
-    <Content Include="test\ref34.png" />
-    <Content Include="test\ref4.png" />
-    <Content Include="test\ref5.png" />
-    <Content Include="test\ref6.png" />
-    <Content Include="test\ref7.png" />
-    <Content Include="test\ref8.png" />
-    <Content Include="test\ref9.png" />
-    <Content Include="test\ref_bad_example.png" />
+    <Content Include="index.css" />
+    <Content Include="offline.html" />
+    <Content Include="Maps.ruleset" />
+    <Content Include="robots.txt" />
+    <Content Include="sitemap.xml" />
+    <Content Include="sw.js" />
+    <Content Include="world_util.js" />
     <Content Include="map.js" />
     <Content Include="favicon.ico" />
-    <Content Include="res\Candy\Belt.png" />
-    <Content Include="res\Candy\Hyd0.png" />
-    <Content Include="res\Candy\Hyd1.png" />
-    <Content Include="res\Candy\Hyd2.png" />
-    <Content Include="res\Candy\Hyd3.png" />
-    <Content Include="res\Candy\Hyd4.png" />
-    <Content Include="res\Candy\Hyd5.png" />
-    <Content Include="res\Candy\Hyd6.png" />
-    <Content Include="res\Candy\Hyd7.png" />
-    <Content Include="res\Candy\Hyd8.png" />
-    <Content Include="res\Candy\Hyd9.png" />
-    <Content Include="res\Candy\HydA.png" />
-    <Content Include="res\Candy\Nebula.jpg" />
-    <Content Include="res\Candy\tiled_nebula_256.jpg" />
-    <Content Include="res\Candy\tiled_nebula_512.jpg" />
-    <Content Include="res\credits.xslt" />
-    <Content Include="res\sectors.xml">
-      <SubType>Designer</SubType>
-    </Content>
-    <Content Include="res\Vectors\Aslan.xml" />
-    <Content Include="res\Vectors\DelphiRift.xml" />
-    <Content Include="res\Vectors\GreatRift.xml" />
-    <Content Include="res\Vectors\Hive.xml" />
-    <Content Include="res\Vectors\Imperium.xml" />
-    <Content Include="res\Vectors\Kkree.xml" />
-    <Content Include="res\Vectors\LesserRift.xml" />
-    <Content Include="res\Vectors\RimwardClient.xml" />
-    <Content Include="res\Sectors\Zhodani Core Route\out.xml" />
-    <Content Include="res\Vectors\Solomani.xml" />
-    <Content Include="res\Vectors\SpinwardClient.xml" />
-    <Content Include="res\Vectors\TrailingClient.xml" />
-    <Content Include="res\Vectors\Vargr.xml" />
-    <Content Include="res\Vectors\WindhornRift.xml" />
-    <Content Include="res\Vectors\ZhdantRift.xml" />
-    <Content Include="res\Worlds.xml" />
-    <Content Include="res\Vectors\Zhodani.xml" />
-    <Content Include="res\ZhodaniCoreRoute.xml" />
+    <Content Include="favicon.svg" />
     <Content Include="site.css" />
-    <Content Include="tools\lintsec.html" />
     <Content Include="Web.config">
       <SubType>Designer</SubType>
     </Content>
@@ -446,18 +192,15 @@
     <Compile Include="server\api\SearchHandler.cs" />
     <Compile Include="server\api\SECHandler.cs" />
     <Compile Include="server\api\SectorMetaDataHandler.cs" />
-    <Compile Include="server\api\ServiceConfiguration.cs" />
     <Compile Include="server\api\TileHandler.cs" />
     <Compile Include="server\api\UniverseHandler.cs" />
     <Compile Include="server\Astrometrics.cs" />
     <Compile Include="server\HandlerBase.cs" />
-    <Compile Include="server\Json.cs" />
     <Compile Include="server\Location.cs" />
     <Compile Include="server\Metadata.cs" />
-    <Compile Include="server\Render.cs" />
+    <Compile Include="server\RenderContext.cs" />
     <Compile Include="server\RenderUtil.cs" />
     <Compile Include="server\ResourceManager.cs" />
-    <Compile Include="server\SearchEngine.cs" />
     <Compile Include="server\SecondSurvey.cs" />
     <Compile Include="server\Sector.cs" />
     <Compile Include="server\SectorStylesheet.cs" />
@@ -471,368 +214,19 @@
     <Compile Include="server\serialization\SectorWriter.cs" />
     <Compile Include="server\StellarData.cs" />
     <Compile Include="server\Stylesheet.cs" />
-    <Compile Include="server\Util.cs" />
     <Compile Include="server\VectorObject.cs" />
     <Compile Include="server\World.cs" />
-    <Content Include="world.html" />
-    <Content Include="world.js" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="borders\bd_images\Thumbs.db" />
-    <Content Include="res\search\ArrivalVengeance.json" />
-    <Content Include="res\search\Default.json" />
-    <Content Include="res\search\FarFrontiers.json" />
-    <Content Include="res\search\GrandTour.json" />
-    <Content Include="res\search\Cirque.json" />
-    <Content Include="res\Candy\Galaxy.pdn" />
-    <Content Include="lib\README.md" />
-    <None Include="res\sectors.xsd" />
-    <Content Include="res\Sectors\Aktifao.tab" />
-    <None Include="res\Sectors\Alpha Crucis.tab" />
-    <None Include="res\Sectors\Amderstun.sec" />
-    <None Include="res\Sectors\Antares.tab" />
-    <Content Include="res\Sectors\centrax.sec" />
-    <Content Include="res\Sectors\blaskon.sec" />
-    <Content Include="res\Sectors\Avereguar.sec" />
-    <Content Include="res\Sectors\Beyond.tab" />
-    <None Include="res\Sectors\Core.tab" />
-    <None Include="res\Sectors\Corridor.tab" />
-    <Content Include="res\Sectors\Dagudashaag.tab" />
-    <Content Include="res\Sectors\Crucis Margin.tab" />
-    <None Include="res\Sectors\Daibei.tab" />
-    <Content Include="res\Sectors\Dark Nebula.tab" />
-    <None Include="res\Sectors\Delphi.tab" />
-    <None Include="res\Sectors\Deneb.tab" />
-    <None Include="res\Sectors\Diaspora.tab" />
-    <Content Include="res\Sectors\Ealiyasiyw.tab" />
-    <None Include="res\Sectors\Empty Quarter.tab" />
-    <Content Include="res\Sectors\Folgore.sec" />
-    <Content Include="res\Sectors\Foreven.tab" />
-    <Content Include="res\Sectors\Faraway\JG-CrucisMargin.sec" />
-    <Content Include="res\Sectors\Faraway\JG-Glimmerdrift.sec" />
-    <Content Include="res\Sectors\Faraway\JG-Ley.sec" />
-    <Content Include="res\Sectors\Faraway\Maranatha-Alkahest.sec" />
-    <Content Include="res\Sectors\Far Frontiers.sec" />
-    <Content Include="res\Sectors\Faraway\Varan.t5" />
-    <None Include="res\Sectors\Fornast.tab" />
-    <Content Include="res\Sectors\Gateway.tab" />
-    <None Include="res\Sectors\Glimmerdrift.tab" />
-    <None Include="res\Sectors\Grikrng.sec" />
-    <None Include="res\Sectors\Gushemege.tab" />
-    <None Include="res\Sectors\Gvurrdon.tab" />
-    <Content Include="res\Sectors\Gzirr!k%27l.sec" />
-    <None Include="res\Sectors\Harea.sec" />
-    <None Include="res\Sectors\Hinterworlds.tab" />
-    <Content Include="res\Sectors\Holowon.sec" />
-    <Content Include="res\Sectors\Hlakhoi.tab" />
-    <None Include="res\Sectors\Ilelish.tab" />
-    <Content Include="res\Sectors\K%27trekreer.sec" />
-    <Content Include="res\Sectors\Iwahfuah.tab" />
-    <None Include="res\Sectors\Kaa G!kul.sec" />
-    <None Include="res\Sectors\Katoonah.sec" />
-    <Content Include="res\Sectors\kidunal.sec" />
-    <None Include="res\Sectors\legend.sec" />
-    <None Include="res\Sectors\Ley.tab" />
-    <None Include="res\Sectors\Lishun.tab" />
-    <Content Include="res\Sectors\Luretiir!girr.sec" />
-    <None Include="res\Sectors\Magyar.tab" />
-    <None Include="res\Sectors\Massilia.tab" />
-    <Content Include="res\Sectors\Nooq.sec" />
-    <None Include="res\Sectors\Old Expanses.tab" />
-    <None Include="res\Sectors\Pliabriebl.sec" />
-    <Content Include="res\Sectors\Porlock.sec" />
-    <None Include="res\Sectors\Reavers Deep.tab" />
-    <None Include="res\Sectors\Reft.tab" />
-    <Content Include="res\Sectors\Ricenden.sec" />
-    <Content Include="res\Sectors\Riftspan Reaches.tab" />
-    <None Include="res\Sectors\Solomani Rim.tab" />
-    <Content Include="res\Sectors\Spangele.sec" />
-    <Content Include="res\Sectors\Spica.tab" />
-    <None Include="res\Sectors\Spinward Marches.tab" />
-    <Content Include="res\Sectors\Stiatlchepr.sec" />
-    <Content Include="res\Sectors\Staihaia%27yo.tab" />
-    <None Include="res\Sectors\TarGkellp.sec" />
-    <Content Include="res\Sectors\Theta Borealis.sec" />
-    <None Include="res\Sectors\Tlyasea.sec" />
-    <None Include="res\Sectors\Trojan Reach.tab" />
-    <Content Include="res\Sectors\Ukaarriitb.sec" />
-    <Content Include="res\Sectors\Vanguard Reaches.sec" />
-    <Content Include="res\Sectors\Tsadra.sec" />
-    <Content Include="res\Sectors\Uistilrao.tab" />
-    <Content Include="res\Sectors\Ustral Quadrant.tab" />
-    <None Include="res\Sectors\Verge.tab" />
-    <None Include="res\Sectors\Vland.tab" />
-    <Content Include="res\Sectors\Wrenton.sec" />
-    <None Include="res\Sectors\Zarushagar.tab" />
-    <Content Include="res\Sectors\Ziafrplians.tab" />
-    <Content Include="res\ui\youarehere.pdn" />
-    <Content Include="res\ui\regina.pdf" />
-    <Content Include="res\t5ss\allegiance_codes.tsv" />
-    <Content Include="res\t5ss\base_codes.tsv" />
-    <Content Include="res\t5ss\sophont_codes.tsv" />
-    <Content Include="res\t5ss\update_allegiance_code.pl" />
-    <Content Include="res\t5ss\update_allegiance_docs.pl" />
-    <Content Include="res\t5ss\update_sophont_docs.pl" />
-    <Content Include="res\t5ss\update_world_data.pl" />
-    <Content Include="res\t5ss\world_data.tsv" />
-    <None Include="res\Vectors\Galaxy_Positive.xvf" />
-    <None Include="res\Sectors\Aerenfors.sec" />
-    <None Include="res\Sectors\afawahisa.sec" />
-    <None Include="res\Sectors\Ahkiweahi.sec" />
-    <None Include="res\Sectors\aldebaran.sec" />
-    <None Include="res\Sectors\amdukan.sec" />
-    <None Include="res\Sectors\Angfutsag.sec" />
-    <None Include="res\Sectors\arzul.sec" />
-    <None Include="res\Sectors\astron.sec" />
-    <None Include="res\Sectors\ataurre.sec" />
-    <None Include="res\Sectors\banners.sec" />
-    <None Include="res\Sectors\canopus.sec" />
-    <None Include="res\Sectors\chtierab.sec" />
-    <None Include="res\Sectors\Darret.sec" />
-    <None Include="res\Sectors\Datsatl.sec" />
-    <None Include="res\Sectors\Dfotseth.sec" />
-    <None Include="res\Sectors\Dhuerorrg.sec" />
-    <None Include="res\Sectors\Drakken.sec" />
-    <None Include="res\Sectors\esai-yo.sec" />
-    <None Include="res\Sectors\Etakhasoa.sec" />
-    <None Include="res\Sectors\Extolian.sec" />
-    <None Include="res\Sectors\Fa Dzaets.sec" />
-    <None Include="res\Sectors\Fahreahluis.sec" />
-    <None Include="res\Sectors\faoheiroi-iyhao.sec" />
-    <None Include="res\Sectors\Finggvakhou.sec" />
-    <None Include="res\Sectors\ftaoiyekyu.sec" />
-    <None Include="res\Sectors\fulani.sec" />
-    <None Include="res\Sectors\Gakghang.sec" />
-    <None Include="res\Sectors\gashikan.sec" />
-    <None Include="res\Sectors\Gelath.sec" />
-    <None Include="res\Sectors\Gh1hken.sec" />
-    <None Include="res\Sectors\Ghoekhnael.sec" />
-    <None Include="res\Sectors\Gzaekfueg.sec" />
-    <None Include="res\Sectors\hadji.sec" />
-    <None Include="res\Sectors\hanstone.sec" />
-    <None Include="res\Sectors\Heakhafaw.sec" />
-    <None Include="res\Sectors\Hfiywitir.sec" />
-    <None Include="res\Sectors\hkakhaeaw.sec" />
-    <None Include="res\Sectors\iphigenaia.sec" />
-    <None Include="res\Sectors\Irlaftalea.sec" />
-    <None Include="res\Sectors\Irugangong.sec" />
-    <None Include="res\Sectors\karleaya.sec" />
-    <None Include="res\Sectors\Kefiykhta.sec" />
-    <None Include="res\Sectors\KfazzGhik.sec" />
-    <None Include="res\Sectors\khaeaw.sec" />
-    <None Include="res\Sectors\Kharrthon.sec" />
-    <None Include="res\Sectors\Knaeleng.sec" />
-    <None Include="res\Sectors\Knoellighz.sec" />
-    <None Include="res\Sectors\Ksinanirz.sec" />
-    <None Include="res\Sectors\Ktiingzat.sec" />
-    <None Include="res\Sectors\lancask.sec" />
-    <None Include="res\Sectors\langere.sec" />
-    <None Include="res\Sectors\Leonidae.sec" />
-    <None Include="res\Sectors\Listanaya.sec" />
-    <None Include="res\Sectors\Lorspane.sec" />
-    <None Include="res\Sectors\malorn.sec" />
-    <None Include="res\Sectors\Mendan.sec" />
-    <None Include="res\Sectors\meshan.sec" />
-    <None Include="res\Sectors\muarne.sec" />
-    <None Include="res\Sectors\neworld.sec" />
-    <None Include="res\Sectors\Ngathksirz.sec" />
-    <None Include="res\Sectors\OeghzVaerrghr.sec" />
-    <None Include="res\Sectors\Ogadogorz.sec" />
-    <None Include="res\Sectors\Ohieraoi.sec" />
-    <None Include="res\Sectors\Phlask.sec" />
-    <None Include="res\Sectors\provence.sec" />
-    <None Include="res\Sectors\Rfigh.sec" />
-    <None Include="res\Sectors\Rzakki.sec" />
-    <None Include="res\Sectors\star-s_end.sec" />
-    <None Include="res\Sectors\storr.sec" />
-    <None Include="res\Sectors\Teahloarifu.sec" />
-    <None Include="res\Sectors\ThakuFung.sec" />
-    <None Include="res\Sectors\Theron.sec" />
-    <None Include="res\Sectors\tienspevnekr.sec" />
-    <None Include="res\Sectors\touchstone.sec" />
-    <None Include="res\Sectors\trenchans.sec" />
-    <None Include="res\Sectors\tuglikki.sec" />
-    <None Include="res\Sectors\Ugoede.sec" />
-    <None Include="res\Sectors\VegVergakh.sec" />
-    <None Include="res\Sectors\waroatah.sec" />
-    <None Include="res\Sectors\windhorn.sec" />
-    <None Include="res\Sectors\Yahehwe.sec" />
-    <None Include="res\Sectors\yiklerzdanzh.sec" />
-    <None Include="res\Sectors\ZaoKfengIgGrilokh.sec" />
-    <None Include="res\Sectors\zdiedeia.sec" />
-    <None Include="res\Sectors\zhdant.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\ablaz.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\abresh.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\aed.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\afdranz.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\anshnzhi.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\antsrish.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\aplie.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\aviel.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\azaz.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\azhpliab.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\biaqrpra.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\bliaazh.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\bliatsie.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\brelia.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\brianch.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\chetlias.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\chiajavl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\chtatiat.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\chtetara.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\chtijash.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\difralfl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\dlavvrep.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\dliaprqr.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\dliea.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\dliebria.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\doklzots.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\drachabr.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\driaflfi.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\drieblie.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\drierii.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\driklfet.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\eble.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\eblia.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\ee.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\eie.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\ekrbrian.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\enchakl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\etlnchof.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\evred.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\ezhebl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\favkrani.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\febiaiad.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\feflolen.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\fiaftash.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\flablent.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\flaflzhe.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\frajbrie.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\fraklbiz.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\fretvlob.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\frizhkla.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\ia.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\ianse.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\iate.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\ichnzhip.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\idekl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\iebtladl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\iekrqre.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\ienjaz.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\ienza.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\ieviash.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\ijar.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\ijidl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\inshzish.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\itsfiebl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\jdeblins.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\jdenchep.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\jdibrirv.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\jdodiafl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\jiechnzh.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\kazhekli.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\kepridln.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\kernzhez.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\kiafldli.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\klajipl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\kliadli.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\kozhdanz.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\loplia.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\lotsar.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\nchadla.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\nchefrij.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\nevlieri.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\nezhatli.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\niabrefv.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\nialkrid.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\niechnch.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\nili.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\nseianzh.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\nshofref.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\ntetszif.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\nzhajdib.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\nzhenzie.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\nzhernzh.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\nzhiaapl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\nzievi.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\peklproz.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\pivchavi.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\plablsha.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\pliajenz.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\pliantib.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\ploblvla.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\plontarb.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\pofdribl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\praklfri.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\pranzakl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\prashtsi.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\preiel.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\prinjobl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\proanz.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\qlivinch.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\qrecha.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\qrefrnzh.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\ravrazhe.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\riadrazh.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\riafrtaf.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\riekllez.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\setjefrs.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\shenzhts.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\sheqrafl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\shiadldr.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\shiazhan.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\shiblbro.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\siantsai.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\sieriats.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\stiaklen.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\stienzar.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\stotsshi.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\tatlnjai.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\tavrbovl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\tenshlat.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\tlabrapl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\tlapltsi.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\tledrbre.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\tlensbla.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\tlialied.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\tliblnzh.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\tlinchji.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\tsafrnch.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\tsebntsi.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\tselidl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\vedrabr.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\viashchi.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\vietrien.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\vikrvidr.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\vlofrkla.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\voblezit.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\vravrzha.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\yejiarie.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\yikvrior.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zabrzikl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zdafeflz.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zdechreb.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zdielbep.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zdienzfi.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zdietabl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zentse.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zenzhej.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zeshavra.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zhechinj.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zhejnzhi.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zhenzhbr.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zhetsefr.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zhevrekl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zhiatien.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zhiejqri.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zietsebl.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zietssha.sec" />
-    <None Include="res\Sectors\Zhodani Core Route\zii.sec" />
-    <None Include="res\Sectors\Zortakh.sec" />
+    <Content Include="SETUP.md" />
+    <Content Include="borders\README.md" />
+    <Content Include=".editorconfig" />
+    <None Include="Properties\PublishProfiles\TravellerMapBackup - Web Deploy.pubxml" />
+    <None Include="Web.config.sample">
+      <SubType>Designer</SubType>
+    </None>
   </ItemGroup>
-  <ItemGroup>
-    <Folder Include="Properties\" />
-  </ItemGroup>
+  <ItemGroup />
   <PropertyGroup>
     <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>
     <VSToolsPath Condition="'$(VSToolsPath)' == ''">$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)</VSToolsPath>
@@ -862,6 +256,5 @@
       </FlavorProperties>
     </VisualStudio>
   </ProjectExtensions>
-  <Import Project="$(VSToolsPath)\WebApplications\Microsoft.WebApplication.targets" Condition="'$(VSToolsPath)' != ''" />
-  <Import Project="$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v10.0\WebApplications\Microsoft.WebApplication.targets" Condition="false" />
+  <Import Project="$(VSToolsPath)\WebApplications\Microsoft.WebApplication.targets" Condition="Exists('$(VSToolsPath)\WebApplications\Microsoft.WebApplication.targets')" />
 </Project>

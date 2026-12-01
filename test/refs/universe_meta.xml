@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<Universe xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Sector Tags="meta">
+    <X>32</X>
+    <Y>-8</Y>
+    <Milieu>M1105</Milieu>
+    <Name>Legend</Name>
+  </Sector>
+</Universe>

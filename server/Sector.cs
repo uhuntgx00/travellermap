@@ -1,5 +1,8 @@
+#nullable enable
 using Json;
 using Maps.Rendering;
+using Maps.Serialization;
+using Maps.Utilities;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -8,1081 +11,886 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Xml.Serialization;
-using System.Reflection;
 
-namespace Maps
-{
-
-#if NOT_YET_IMPLEMENTED
-    [XmlRoot( ElementName = "Setting" )]
-    public class Setting
-    {
-        public Setting()
-        {
-            Rifts = new List<string>();
-            Borders = new List<string>();
-            Worlds = new List<string>();
-            SectorCollections = new List<string>();
-        }
-
-        private SectorMap m_map;
-        public SectorMap Map { get { return m_map; } }
-
-        public List<string> Rifts { get; set; }
-        public List<string> Borders { get; set; }
-        public List<string> Worlds { get; set; }
-        public List<string> SectorCollections { get; set; }
-
-        public static Setting GetSetting( string name, ResourceManager resourceManager )
-        {
-            // TODO: Cache these statically
-            Setting setting = resourceManager.GetXmlFileObject( String.Format( @"~/res/Setting_{0}.xml", name ), typeof( Setting ), false ) as Setting;
-
-            setting.m_map = null; // new SectorMap( /*setting.m_sectorCollections*/ );
-
-            return setting;
-        }
-    }
-#endif
-    [Serializable]
-    public class MapNotInitializedException : Exception
-    {
-        public MapNotInitializedException()
-            :
-            base("SectorMap data not initialized")
-        {
-        }
+namespace Maps {
+  public class Sector : MetadataItem {
+    public Sector() {
     }
 
-    public struct SectorMetafileEntry
-    {
-        public string filename;
-        public List<string> tags;
-        public SectorMetafileEntry(string filename, List<string> tags)
-        {
-            this.tags = tags;
-            this.filename = filename;
-        }
+    internal Sector(Stream stream, string mediaType, ErrorLogger? errors)
+        : this() {
+      WorldCollection wc = new WorldCollection(isUserData: true);
+      wc.Deserialize(stream, mediaType, errors);
+      foreach (World world in wc)
+        world.Sector = this;
+      worlds = wc;
     }
 
-    public class SectorMap
-    {
-        public const string DefaultSetting = "OTU";
+    public int X { get => Location.X; set => Location = new Point(value, Location.Y); }
+    public int Y { get => Location.Y; set => Location = new Point(Location.X, value); }
+    public Point Location { get; set; }
 
-        private static Object s_lock = new Object();
+    // TODO: Better name for this, possibly just by cleaning up the data.
+    public string CanonicalMilieu => DataFile?.Milieu ?? Milieu ?? SectorMap.DEFAULT_MILIEU;
 
-        private static SectorMap s_OTU;
+    [XmlAttribute]
+    public string? Abbreviation { get; set; }
 
-        private SectorCollection m_sectors;
-        public IList<Sector> Sectors { get { return m_sectors.Sectors; } }
+    // For OTU sectors, synthesize an abbreviation if not specified.
+    public string? SynthesizeAbbreviation() {
+      if (!Tags.Contains("OTU") || Names.Count == 0)
+        return null;
 
-        private Dictionary<string, Sector> m_nameMap = new Dictionary<string, Sector>(StringComparer.InvariantCultureIgnoreCase);
-        private Dictionary<Point, Sector> m_locationMap = new Dictionary<Point, Sector>();
-
-        private SectorMap(List<SectorMetafileEntry> metafiles, ResourceManager resourceManager)
-        {
-            foreach (var metafile in metafiles)
-            {
-                SectorCollection collection = resourceManager.GetXmlFileObject(metafile.filename, typeof(SectorCollection), cache: false) as SectorCollection;
-                foreach (var sector in collection.Sectors)
-                    sector.Tags.AddRange(metafile.tags);
-
-                if (m_sectors == null)
-                    m_sectors = collection;
-                else
-                    m_sectors.Merge(collection);
-            }
-
-            m_nameMap.Clear();
-            m_locationMap.Clear();
-
-            foreach (var sector in m_sectors.Sectors)
-            {
-                if (sector.MetadataFile != null)
-                {
-                    Sector metadata = resourceManager.GetXmlFileObject(@"~/res/Sectors/" + sector.MetadataFile, typeof(Sector), cache: false) as Sector;
-                    sector.Merge(metadata);
-                }
-
-                m_locationMap.Add(sector.Location, sector);
-
-                foreach (var name in sector.Names)
-                {
-                    if (!m_nameMap.ContainsKey(name.Text))
-                        m_nameMap.Add(name.Text, sector);
-
-                    // Automatically alias "SpinwardMarches"
-                    string spaceless = name.Text.Replace(" ", "");
-                    if (spaceless != name.Text && !m_nameMap.ContainsKey(spaceless))
-                        m_nameMap.Add(spaceless, sector);
-                }
-
-                if (!String.IsNullOrEmpty(sector.Abbreviation) && !m_nameMap.ContainsKey(sector.Abbreviation))
-                    m_nameMap.Add(sector.Abbreviation, sector);
-            }
-        }
-
-        public static SectorMap FromName(string settingName, ResourceManager resourceManager)
-        {
-            if (settingName != SectorMap.DefaultSetting)
-                throw new ArgumentException("Only OTU setting is currently supported.");
-
-            lock (SectorMap.s_lock)
-            {
-                if (s_OTU == null)
-                {
-                    List<SectorMetafileEntry> files = new List<SectorMetafileEntry>
-                    {
-                        new SectorMetafileEntry(@"~/res/legend.xml", new List<string> { "meta" } ),
-                        new SectorMetafileEntry(@"~/res/sectors.xml", new List<string> { "OTU" } ),
-                        new SectorMetafileEntry(@"~/res/faraway.xml", new List<string> { "Faraway" } ),
-                        new SectorMetafileEntry(@"~/res/ZhodaniCoreRoute.xml", new List<string> { "ZCR" } )
-                    };
-
-                    s_OTU = new SectorMap(files, resourceManager);
-                }
-            }
-
-            return s_OTU;
-        }
-
-        public static void Flush()
-        {
-            lock (SectorMap.s_lock)
-            {
-                s_OTU = null;
-            }
-        }
-
-        public static Sector FromName(string settingName, string sectorName)
-        {
-            // TODO: Having this method supports deserializing data that refers generically to
-            // sectors by name.
-            //  * Consider decoupling sector *names* from sector data
-            //  * Consider Location (the offender) having a default setting
-
-            if (settingName == null)
-                settingName = SectorMap.DefaultSetting;
-
-            if (settingName != SectorMap.DefaultSetting)
-                throw new ArgumentException("Only OTU setting is currently supported");
-
-            if (s_OTU == null)
-                throw new MapNotInitializedException();
-
-            return s_OTU.FromName(sectorName);
-        }
-
-        public Sector FromName(string sectorName)
-        {
-            if (m_sectors == null || m_nameMap == null)
-                throw new MapNotInitializedException();
-
-            Sector sector;
-            m_nameMap.TryGetValue(sectorName, out sector); // Using indexer throws exception, this is more performant
-            return sector;
-        }
-
-        public Sector FromLocation(int x, int y) { return FromLocation(new Point(x, y)); }
-        public Sector FromLocation(Point pt)
-        {
-            if (m_sectors == null || m_locationMap == null)
-                throw new MapNotInitializedException();
-
-            Sector sector;
-            m_locationMap.TryGetValue(pt, out sector);
-            return sector;
-        }
+      string name = Names[0].Text ?? "";
+      name = name.Replace(" ", "");
+      name = Regex.Replace(name, @"[^A-Z]", "x", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+      if (name.Length == 0)
+        return null;
+      name = name.SafeSubstring(0, 4);
+      name = name.Substring(0, 1).ToString().ToUpperInvariant() + name.Substring(1).ToLowerInvariant();
+      return name;
     }
 
-    public class Sector : MetadataItem
-    {
-        public Sector()
-        {
-            this.Names = new List<Name>();
-
-        }
-
-        public Sector(Stream stream, string mediaType, ErrorLogger errors)
-            : this()
-        {
-            WorldCollection wc = new WorldCollection();
-            wc.Deserialize(stream, mediaType, errors);
-            foreach (World world in wc)
-                world.Sector = this;
-            m_data = wc;
-        }
-
-        public int X { get { return Location.X; } set { Location = new Point(value, Location.Y); } }
-        public int Y { get { return Location.Y; } set { Location = new Point(Location.X, value); } }
-        public Point Location { get; set; }
-
-        [XmlAttribute]
-        public string Abbreviation { get; set; }
-
-        [XmlAttribute]
-        public string Label { get; set; }
-
-        [XmlElement("Name")]
-        public List<Name> Names { get; set; }
-
-        public string Domain { get; set; }
-
-        public string AlphaQuadrant { get; set; }
-        public string BetaQuadrant { get; set; }
-        public string GammaQuadrant { get; set; }
-        public string DeltaQuadrant { get; set; }
-
-        private MetadataCollection<Subsector> m_subsectors = new MetadataCollection<Subsector>();
-        private MetadataCollection<Route> m_routes = new MetadataCollection<Route>();
-        private MetadataCollection<Label> m_labels = new MetadataCollection<Label>();
-        private MetadataCollection<Border> m_borders = new MetadataCollection<Border>();
-        private MetadataCollection<Allegiance> m_allegiances = new MetadataCollection<Allegiance>();
-        private MetadataCollection<Product> m_products = new MetadataCollection<Product>();
-
-        [XmlAttribute]
-        [DefaultValue(false)]
-        public bool Selected { get; set; }
-
-        [XmlElement("Product")]
-        public MetadataCollection<Product> Products { get { return m_products; } }
-
-        public MetadataCollection<Subsector> Subsectors { get { return m_subsectors; } }
-        [XmlIgnore]
-        public bool SubsectorsSpecified { get { return m_subsectors.Count() > 0; } }
-
-        public MetadataCollection<Border> Borders { get { return m_borders; } }
-        [XmlIgnore]
-        public bool BordersSpecified { get { return m_borders.Count() > 0; } }
-
-        public MetadataCollection<Label> Labels { get { return m_labels; } }
-        [XmlIgnore]
-        public bool LabelsSpecified { get { return m_labels.Count() > 0; } }
-
-        public MetadataCollection<Route> Routes { get { return m_routes; } }
-        [XmlIgnore]
-        public bool RoutesSpecified { get { return m_routes.Count() > 0; } }
-
-        public MetadataCollection<Allegiance> Allegiances { get { return m_allegiances; } }
-        [XmlIgnore]
-        public bool AllegiancesSpecified { get { return m_allegiances.Count() > 0; } }
-
-        public string Credits { get; set; }
-
-        public void Merge(Sector metadataSource)
-        {
-            if (metadataSource == null)
-                throw new ArgumentNullException("metadataSource");
-
-            // TODO: This is very fragile; if a new type is added to Sector we need to add more code here.
-
-            if (metadataSource.Names.Any()) this.Names = metadataSource.Names;
-            if (metadataSource.DataFile != null) this.DataFile = metadataSource.DataFile;
-
-            this.Subsectors.AddRange(metadataSource.Subsectors);
-            this.Allegiances.AddRange(metadataSource.Allegiances);
-            this.Borders.AddRange(metadataSource.Borders);
-            this.Routes.AddRange(metadataSource.Routes);
-            this.Labels.AddRange(metadataSource.Labels);
-            this.Credits = metadataSource.Credits;
-            this.Products.AddRange(metadataSource.Products);
-            this.StylesheetText = metadataSource.StylesheetText;
-        }
-
-        [XmlAttribute("Tags"), JsonName("Tags")]
-        public string TagString
-        {
-            get { return String.Join(" ", m_tags); }
-            set
-            {
-                m_tags.Clear();
-                if (String.IsNullOrWhiteSpace(value))
-                    return;
-                m_tags.AddRange(value.Split());
-            }
-        }
-
-        [XmlIgnore, JsonIgnore]
-        public OrderedHashSet<string> Tags { get { return m_tags; } }
-        private OrderedHashSet<string> m_tags = new OrderedHashSet<string>();
-
-        public Allegiance GetAllegianceFromCode(string code)
-        {
-            // TODO: Consider hashtable
-            Allegiance alleg = Allegiances.Where(a => a.T5Code == code).FirstOrDefault();
-            return alleg ?? SecondSurvey.GetStockAllegianceFromCode(code);
-        }
-
-        /// <summary>
-        /// Map allegiances like "Sy" for "Sylean Federation" worlds to "Im"
-        /// </summary>
-        /// <param name="code">The allegiance code to map, e.g. "Sy"</param>
-        /// <returns>The base allegiance code, e.g. "Im", or the original code if none.</returns>
-        public string AllegianceCodeToBaseAllegianceCode(string code)
-        {
-            var alleg = GetAllegianceFromCode(code);
-            if (alleg != null && !String.IsNullOrEmpty(alleg.Base))
-                return alleg.Base;
-            return code;
-        }
-
-        public DataFile DataFile { get; set; }
-
-        public string MetadataFile { get; set; }
-
-        private WorldCollection m_data;
-
-        public Subsector this[char alpha]
-        {
-            get
-            {
-                return Subsectors.Where(ss => ss.Index != null && ss.Index[0] == alpha).FirstOrDefault();
-            }
-        }
-
-        public Subsector this[int index]
-        {
-            get
-            {
-                if (index < 0 || index > 15)
-                    throw new ArgumentOutOfRangeException("index");
-
-                char alpha = (char)('A' + index);
-
-                return this[alpha];
-            }
-        }
-
-        public Subsector this[int x, int y]
-        {
-            get
-            {
-                if (x < 0 || x > 3)
-                    throw new ArgumentOutOfRangeException("x");
-                if (y < 0 || y > 3)
-                    throw new ArgumentOutOfRangeException("y");
-
-                return this[x + (y * 4)];
-            }
-        }
-
-        public int SubsectorIndexFor(string label)
-        {
-            if (String.IsNullOrWhiteSpace(label))
-                return -1;
-            Subsector subsector;
-            if (label.Length == 1 && 'A' <= label.ToUpperInvariant()[0] && label.ToUpperInvariant()[0] <= 'P')
-                return (int)label.ToUpperInvariant()[0] - (int)'A';
-
-            subsector = Subsectors.Where(ss => !String.IsNullOrEmpty(ss.Name) && ss.Name.Equals(label, StringComparison.InvariantCultureIgnoreCase)).FirstOrDefault();
-            if (subsector == null)
-                return -1;
-            return subsector.IndexNumber;
-        }
-
-        public static int QuadrantIndexFor(string label)
-        {
-            switch (label.ToLowerInvariant())
-            {
-                case "alpha": return 0;
-                case "beta": return 1;
-                case "gamma": return 2;
-                case "delta": return 3;
-            }
-            return -1;
-        }
-
-        public WorldCollection GetWorlds(ResourceManager resourceManager, bool cacheResults = true)
-        {
-            lock (this)
-            {
-                // Have it cached - just return it
-                if (m_data != null)
-                    return m_data;
-
-                // Can't look it up; failure case
-                if (DataFile == null)
-                    return null;
-
-                // Otherwise, look it up
-                WorldCollection data = resourceManager.GetDeserializableFileObject(@"~/res/Sectors/" + DataFile, typeof(WorldCollection), cacheResults: false, mediaType: DataFile.Type) as WorldCollection;
-                foreach (World world in data)
-                    world.Sector = this;
-
-                if (cacheResults)
-                    m_data = data;
-
-                return data;
-            }
-        }
-
-        public void Serialize(ResourceManager resourceManager, TextWriter writer, string mediaType, bool includeMetadata = true, bool includeHeader = true, bool sscoords = false, WorldFilter filter = null)
-        {
-            WorldCollection worlds = GetWorlds(resourceManager);
-
-            // TODO: less hacky T5 support
-            bool isT5 = (mediaType == "TabDelimited" || mediaType == "SecondSurvey");
-
-            if (mediaType == "TabDelimited")
-            {
-                if (worlds != null)
-                    worlds.Serialize(writer, mediaType, includeHeader: includeHeader, filter: filter);
-                return;
-            }
-
-            if (includeMetadata)
-            {
-                // Header
-                //
-                writer.WriteLine("# Generated by http://www.travellermap.com");
-                writer.WriteLine("# " + DateTime.Now.ToString("yyyy-MM-ddTHH:mm:sszzz", DateTimeFormatInfo.InvariantInfo));
-                writer.WriteLine();
-
-                writer.WriteLine("# {0}", this.Names[0]);
-                writer.WriteLine("# {0},{1}", this.X, this.Y);
-
-                writer.WriteLine();
-                foreach (var name in Names)
-                {
-                    if (name.Lang != null)
-                        writer.WriteLine("# Name: {0} ({1})", name.Text, name.Lang);
-                    else
-                        writer.WriteLine("# Name: {0}", name);
-                }
-
-                if (Credits != null)
-                {
-                    string stripped = Regex.Replace(Credits, "<.*?>", "");
-                    stripped = Regex.Replace(stripped, @"\s+", " ");
-                    stripped = stripped.Trim();
-                    writer.WriteLine();
-                    writer.WriteLine("# Credits: {0}", stripped);
-                }
-
-                if (DataFile != null)
-                {
-                    writer.WriteLine();
-                    if (DataFile.Era != null) { writer.WriteLine("# Era: {0}", DataFile.Era); }
-                    writer.WriteLine();
-
-                    if (DataFile.Author != null) { writer.WriteLine("# Author:    {0}", DataFile.Author); }
-                    if (DataFile.Publisher != null) { writer.WriteLine("# Publisher: {0}", DataFile.Publisher); }
-                    if (DataFile.Copyright != null) { writer.WriteLine("# Copyright: {0}", DataFile.Copyright); }
-                    if (DataFile.Source != null) { writer.WriteLine("# Source:    {0}", DataFile.Source); }
-                    if (DataFile.Ref != null) { writer.WriteLine("# Ref:       {0}", DataFile.Ref); }
-                }
-
-                writer.WriteLine();
-                for (int i = 0; i < 16; ++i)
-                {
-                    char c = (char)('A' + i);
-                    Subsector ss = this[c];
-                    writer.WriteLine("# Subsector {0}: {1}", c, (ss != null ? ss.Name : ""));
-                }
-                writer.WriteLine();
-            }
-
-            if (worlds == null)
-            {
-                if (includeMetadata)
-                    writer.WriteLine("# No world data available");
-                return;
-            }
-
-            // Allegiances
-            if (includeMetadata)
-            {
-                // Use codes as present in the data, to match the worlds
-                foreach (string code in worlds.AllegianceCodes().OrderBy(s => s))
-                {
-                    var alleg = GetAllegianceFromCode(code);
-                    if (alleg != null)
-                        writer.WriteLine("# Alleg: {0}: \"{1}\"", isT5 ? code : SecondSurvey.T5AllegianceCodeToLegacyCode(code), alleg.Name);
-                }
-                writer.WriteLine();
-            }
-
-            // Worlds
-            worlds.Serialize(writer, mediaType, includeHeader: includeHeader, sscoords: sscoords, filter: filter);
-        }
-
-        // TODO: Move this elsewhere
-        public class ClipPath
-        {
-            public readonly PointF[] clipPathPoints;
-            public readonly byte[] clipPathPointTypes;
-            public readonly RectangleF bounds;
-
-            public ClipPath(Sector sector, PathUtil.PathType borderPathType)
-            {
-                float[] edgex, edgey;
-                RenderUtil.HexEdges(borderPathType, out edgex, out edgey);
-
-                Rectangle bounds = sector.Bounds;
-                List<Point> clip = new List<Point>();
-
-                clip.AddRange(Util.Sequence(1, Astrometrics.SectorWidth).Select(x => new Point(x, 1)));
-                clip.AddRange(Util.Sequence(2, Astrometrics.SectorHeight).Select(y => new Point(Astrometrics.SectorWidth, y)));
-                clip.AddRange(Util.Sequence(Astrometrics.SectorWidth - 1, 1).Select(x => new Point(x, Astrometrics.SectorHeight)));
-                clip.AddRange(Util.Sequence(Astrometrics.SectorHeight - 1, 1).Select(y => new Point(1, y)));
-
-                for (int i = 0; i < clip.Count; ++i)
-                {
-                    Point pt = clip[i];
-                    pt.Offset(bounds.Location);
-                    clip[i] = pt;
-                }
-
-                PathUtil.ComputeBorderPath(clip, edgex, edgey, out clipPathPoints, out clipPathPointTypes);
-
-                PointF min = clipPathPoints[0];
-                PointF max = clipPathPoints[0];
-                for (int i = 1; i < clipPathPoints.Length; ++i)
-                {
-                    PointF pt = clipPathPoints[i];
-                    if (pt.X < min.X)
-                        min.X = pt.X;
-                    if (pt.Y < min.Y)
-                        min.Y = pt.Y;
-                    if (pt.X > max.X)
-                        max.X = pt.X;
-                    if (pt.Y > max.Y)
-                        max.Y = pt.Y;
-                }
-                this.bounds = new RectangleF(min, new SizeF(max.X - min.X, max.Y - min.Y));
-            }
-        }
-
-        private ClipPath[] clipPathsCache = new ClipPath[(int)PathUtil.PathType.TypeCount];
-        public ClipPath ComputeClipPath(PathUtil.PathType type)
-        {
-            lock (this)
-            {
-                if (clipPathsCache[(int)type] == null)
-                    clipPathsCache[(int)type] = new ClipPath(this, type);
-            }
-
-            return clipPathsCache[(int)type];
-        }
-
-        [XmlIgnore, JsonIgnore]
-        public Rectangle Bounds
-        {
-            get
-            {
-                return new Rectangle(
-                        (this.Location.X * Astrometrics.SectorWidth) - Astrometrics.ReferenceHex.X,
-                        (this.Location.Y * Astrometrics.SectorHeight) - Astrometrics.ReferenceHex.Y,
-                        Astrometrics.SectorWidth, Astrometrics.SectorHeight
-                    );
-            }
-        }
-
-        public Rectangle SubsectorBounds(int index)
-        {
-            return new Rectangle(
-                (this.Location.X * Astrometrics.SectorWidth) - Astrometrics.ReferenceHex.X + (Astrometrics.SubsectorWidth * (index % 4)),
-                (this.Location.Y * Astrometrics.SectorHeight) - Astrometrics.ReferenceHex.Y + (Astrometrics.SubsectorHeight * (index / 4)),
-                Astrometrics.SubsectorWidth,
-                Astrometrics.SubsectorHeight);
-        }
-
-        public Rectangle QuadrantBounds(int index)
-        {
-            return new Rectangle(
-                (this.Location.X * Astrometrics.SectorWidth) - Astrometrics.ReferenceHex.X + (Astrometrics.SubsectorWidth * 2 * (index % 2)),
-                (this.Location.Y * Astrometrics.SectorHeight) - Astrometrics.ReferenceHex.Y + (Astrometrics.SubsectorHeight * 2 * (index / 2)),
-                Astrometrics.SubsectorWidth * 2,
-                Astrometrics.SubsectorHeight * 2);
-        }
-
-        [XmlIgnore, JsonIgnore]
-        public Point Center
-        {
-            get
-            {
-                return Astrometrics.LocationToCoordinates(Location, new Point(Astrometrics.SectorWidth / 2, Astrometrics.SectorHeight / 2));
-            }
-        }
-
-        public Point SubsectorCenter(int index)
-        {
-            int ssx = index % 4;
-            int ssy = index / 4;
-            return Astrometrics.LocationToCoordinates(this.Location,
-                new Point(Astrometrics.SubsectorWidth * (2 * ssx + 1) / 2, Astrometrics.SubsectorHeight * (2 * ssy + 1) / 2));
-        }
-
-        private static SectorStylesheet s_defaultStyleSheet;
-        static Sector()
-        {
-            Assembly assembly = Assembly.GetExecutingAssembly();
-            Stream stream = assembly.GetManifestResourceStream(@"Maps.res.styles.otu.css");
-            s_defaultStyleSheet = SectorStylesheet.Parse(new StreamReader(stream));
-        }
-
-        [XmlIgnore, JsonIgnore]
-        public SectorStylesheet Stylesheet { get; set; }
-
-        public SectorStylesheet.StyleResult ApplyStylesheet(string element, string code)
-        {
-            return (Stylesheet ?? s_defaultStyleSheet).Apply(element, code);
-        }
-
-        [XmlElement("Stylesheet"), JsonName("Stylesheet")]
-        public string StylesheetText
-        {
-            get { return stylesheetText; }
-            set
-            {
-                stylesheetText = value;
-                if (value != null)
-                {
-                    Stylesheet = SectorStylesheet.Parse(stylesheetText);
-                    Stylesheet.Parent = s_defaultStyleSheet;
-                }
-            }
-        }
-        private string stylesheetText;
+    [XmlAttribute]
+    public string? Label { get; set; }
 
+    [XmlElement("Name")]
+    public List<Name> Names { get; } = new List<Name>();
+
+    public string? Domain { get; set; }
+
+    public string? AlphaQuadrant { get; set; }
+    public string? BetaQuadrant { get; set; }
+    public string? GammaQuadrant { get; set; }
+    public string? DeltaQuadrant { get; set; }
+
+
+    [XmlAttribute]
+    [DefaultValue(false)]
+    public bool Selected { get; set; }
+
+    [XmlElement("Product")]
+    public MetadataCollection<Product> Products { get; private set; } = new MetadataCollection<Product>();
+
+    public MetadataCollection<Subsector> Subsectors { get; private set; } = new MetadataCollection<Subsector>();
+    public MetadataCollection<Border> Borders { get; private set; } = new MetadataCollection<Border>();
+    public MetadataCollection<Region> Regions { get; private set; } = new MetadataCollection<Region>();
+    public MetadataCollection<Label> Labels { get; private set; } = new MetadataCollection<Label>();
+    public MetadataCollection<Route> Routes { get; private set; } = new MetadataCollection<Route>();
+    public MetadataCollection<Allegiance> Allegiances { get; private set; } = new MetadataCollection<Allegiance>();
+
+    public IEnumerable<Border> BordersAndRegions => Borders.Concat(Regions);
+
+    public string? Credits { get; set; }
+
+    public void Merge(Sector metadataSource) {
+      if (metadataSource == null)
+        throw new ArgumentNullException(nameof(metadataSource));
+
+      string?[] milieux = { metadataSource.Milieu, metadataSource.DataFile?.Milieu, Milieu, DataFile?.Milieu };
+      if (milieux.Where(s => s != null).Distinct().Count() > 1) {
+        throw new Exception($"Mismatching Milieu entries for {Names[0].Text}: {milieux.Where(s => s != null)}");
+      }
+
+      // TODO: This is very fragile; if a new type is added to Sector we need to add more code here.
+
+      if (metadataSource.Names.Any()) { Names.Clear(); Names.AddRange(metadataSource.Names); }
+
+      if (metadataSource.DataFile != null && DataFile != null) {
+        if (metadataSource.DataFile.FileName != DataFile.FileName)
+          throw new Exception($"Mismatching DataFile.Name entries for {Names[0].Text}: {metadataSource.DataFile.FileName} vs. {DataFile.FileName}");
+
+        if (metadataSource.DataFile.Type != DataFile.Type)
+          throw new Exception($"Mismatching DataFile.Type entries for {Names[0].Text}: {metadataSource.DataFile.Type} vs. {DataFile.Type}");
+      }
+
+      if (metadataSource.DataFile != null) DataFile = metadataSource.DataFile;
+
+      Subsectors.AddRange(metadataSource.Subsectors);
+      Allegiances.AddRange(metadataSource.Allegiances);
+      Borders.AddRange(metadataSource.Borders);
+      Regions.AddRange(metadataSource.Regions);
+      Routes.AddRange(metadataSource.Routes);
+      Labels.AddRange(metadataSource.Labels);
+      Credits = metadataSource.Credits;
+      Products.AddRange(metadataSource.Products);
+      StylesheetText = metadataSource.StylesheetText;
+
+      Tags.AddRange(metadataSource.Tags);
+
+      Selected = Selected || metadataSource.Selected;
     }
 
-    public class Product : MetadataItem
-    {
+    [XmlAttribute("Tags"), JsonName("Tags")]
+    public string TagString {
+      get => string.Join(" ", Tags); set {
+        Tags.Clear();
+        if (string.IsNullOrWhiteSpace(value))
+          return;
+        Tags.AddRange(value.Split());
+      }
     }
 
-    public class Name
-    {
-        public Name() { }
-        public Name(string text = "", string lang = null)
-        {
-            Text = text;
-            Lang = lang;
-        }
+    internal OrderedHashSet<string> Tags { get; } = new OrderedHashSet<string>();
 
-        [XmlText]
-        public string Text { get; set; }
-
-        [XmlAttribute]
-        [DefaultValueAttribute("")]
-        public string Lang { get; set; }
-
-        [XmlAttribute]
-        public string Source { get; set; }
-
-        public override string ToString()
-        {
-            return Text;
-        }
+    public Allegiance? GetAllegianceFromCode(string code) {
+      // TODO: Consider hashtable
+      Allegiance alleg = Allegiances.Where(a => a.T5Code == code).FirstOrDefault();
+      return alleg ?? SecondSurvey.GetStockAllegianceFromCode(code);
     }
 
-    public class DataFile : MetadataItem
-    {
-        public DataFile()
-        {
-            FileName = String.Empty;
-            Type = "SEC";
-        }
-
-        public override string ToString()
-        {
-            return FileName;
-        }
-
-        [XmlText]
-        public string FileName { get; set; }
-
-        [XmlAttribute]
-        [DefaultValueAttribute("")]
-        public string Type { get; set; }
+    /// <summary>
+    /// Map allegiances like "Sy" for "Sylean Federation" worlds to "Im"
+    /// </summary>
+    /// <param name="code">The allegiance code to map, e.g. "Sy"</param>
+    /// <returns>The base allegiance code, e.g. "Im", or the original code if none.</returns>
+    public string? AllegianceCodeToBaseAllegianceCode(string code) {
+      var alleg = GetAllegianceFromCode(code)?.Base;
+      return !string.IsNullOrEmpty(alleg) ? alleg : code;
     }
 
-    public class Subsector : MetadataItem
-    {
-        public Subsector()
-        {
-            Name = String.Empty;
-            Index = String.Empty;
-        }
+    public DataFile? DataFile { get; set; }
 
-        [XmlText]
-        public string Name { get; set; }
+    public string? MetadataFile { get; set; }
 
-        [XmlAttribute]
-        public string Index { get; set; }
-
-        public int IndexNumber
-        {
-            get
-            {
-                if (String.IsNullOrWhiteSpace(Index))
-                    return -1;
-                return (int)Index[0] - (int)'A';
-            }
-        }
+    public void AdjustRelativePaths(string baseFileName) {
+      string dir = Path.GetDirectoryName(baseFileName);
+      if (DataFile != null)
+        DataFile.FileName = Path.Combine(dir, DataFile.FileName).Replace(Path.DirectorySeparatorChar, '/');
+      if (MetadataFile != null)
+        MetadataFile = Path.Combine(dir, MetadataFile).Replace(Path.DirectorySeparatorChar, '/');
     }
 
-    sealed public class Allegiance : IAllegiance
-    {
-        public Allegiance() { }
-        public Allegiance(string code, string name)
-        {
-            this.Name = name;
-            this.T5Code = code;
-            this.LegacyCode = code;
-        }
-        public Allegiance(string t5code, string legacyCode, string name)
-        {
-            this.Name = name;
-            this.T5Code = t5code;
-            this.LegacyCode = legacyCode;
-        }
-        public Allegiance(string t5code, string legacyCode, string baseCode, string name)
-        {
-            this.Name = name;
-            this.T5Code = t5code;
-            this.LegacyCode = legacyCode;
-            this.Base = baseCode;
-        }
+    public Subsector Subsector(char alpha) => Subsectors.Where(ss => ss.Index != null && ss.Index[0] == alpha).FirstOrDefault();
 
-        [XmlText]
-        public string Name { get; set; }
+    public Subsector Subsector(int index) {
+      if (index < 0 || index > 15)
+        throw new ArgumentOutOfRangeException(nameof(index));
 
-        /// <summary>
-        /// The four letter (or, in legacy data, two) code for the allegiance, e.g. "As" for Aslan, "Va" for Vargr, 
-        /// "Im" for Imperium, and so on.
-        /// </summary>
-        [XmlAttribute("Code"), JsonName("Code")]
-        public string T5Code { get; set; }
+      char alpha = (char)('A' + index);
 
-        [XmlIgnore, JsonIgnore]
-        public string LegacyCode { get { return String.IsNullOrEmpty(m_legacyCode) ? T5Code : m_legacyCode; } set { m_legacyCode = value; } }
-        private string m_legacyCode;
-
-        /// <summary>
-        /// The code for the fundamental allegiance type. For example, the various MT-era Rebellion 
-        /// factions (e.g. Domain of Deneb, "Dd") and cultural regions (Sylean Federation Worlds, "Sy") 
-        /// have the base code "Im" for Imperium. 
-        /// 
-        /// Base codes should be unique across Charted Space, but other allegiance codes may not be.
-        /// 
-        /// This is not the same as e.g. naval/scout bases, but it can be used to more easily distinguish
-        //  e.g. Imperial naval bases from Vargr naval bases (e.g. "Im"+"N" vs. "Va"+"N")
-        /// </summary>
-        [XmlAttribute]
-        public string Base { get; set; }
-
-        private class AllegianceCollection : List<Allegiance>
-        {
-            public void Add(string code, string name) { Add(new Allegiance(code, name)); }
-        }
-
-        string IAllegiance.Allegiance { get { return this.T5Code; } }
+      return Subsector(alpha);
     }
 
-    public interface IAllegiance
-    {
-        string Allegiance { get; }
+    public Subsector Subsector(int x, int y) {
+      if (x < 0 || x > 3)
+        throw new ArgumentOutOfRangeException(nameof(x));
+      if (y < 0 || y > 3)
+        throw new ArgumentOutOfRangeException(nameof(y));
+
+      return Subsector(x + (y * 4));
     }
 
-    public class Border : IAllegiance
-    {
-        public Border()
-        {
-            this.ShowLabel = true;
-            this.Path = new int[0];
-        }
+    public int SubsectorIndexFor(string label) {
+      if (string.IsNullOrWhiteSpace(label))
+        return -1;
+      Subsector subsector;
+      if (label.Length == 1) {
+        char c = char.ToUpperInvariant(label[0]);
+        if (c.InRange('A', 'P'))
+          return (int)c - (int)'A';
+      }
 
-        public Border(string path, string color = null)
-            : this()
-        {
-            this.PathString = path;
-            if (color != null)
-                this.ColorHtml = color;
-        }
-
-        [XmlAttribute]
-        [DefaultValue(true)]
-        public bool ShowLabel { get; set; }
-
-        [XmlAttribute]
-        public bool WrapLabel { get; set; }
-
-        [XmlIgnore, JsonIgnore]
-        public Color? Color { get; set; }
-        [XmlAttribute("Color"), JsonName("Color")]
-        public string ColorHtml { get { return Color.HasValue ? ColorTranslator.ToHtml(Color.Value) : null; } set { Color = ColorTranslator.FromHtml(value); } }
-
-        [XmlAttribute]
-        public string Allegiance { get; set; }
-
-        [XmlIgnore, JsonIgnore]
-        public int[] Path { get; set; }
-
-        [XmlIgnoreAttribute, JsonIgnore]
-        public Point LabelPosition { get; set; }
-
-        [XmlAttribute("LabelPosition"), JsonName("LabelPosition")]
-        public string LabelPositionHex
-        {
-            get { return Astrometrics.PointToHex(LabelPosition); }
-            set { LabelPosition = Astrometrics.HexToPoint(value); }
-        }
-
-        [XmlAttribute]
-        public string Label { get; set; }
-
-        [XmlIgnore]
-        public LineStyle? Style { get; set; }
-        [XmlAttribute("Style"), JsonIgnore]
-        public LineStyle _Style { get { return Style.Value; } set { Style = value; } }
-        public bool ShouldSerialize_Style() { return Style.HasValue; }
-
-
-        [XmlText, JsonName("Path")]
-        public string PathString
-        {
-            get
-            {
-                string[] hexes = new string[Path.Length];
-                for (int i = 0; i < Path.Length; i++)
-                    hexes[i] = Astrometrics.IntToHex(Path[i]);
-                return String.Join(" ", hexes);
-            }
-            set
-            {
-                // Track the "bounding box" (in hex space)
-                Point min = new Point(99, 99);
-                Point max = new Point(0, 0);
-
-                string[] hexes = value.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
-                List<int> list = new List<int>(hexes.Length);
-
-                for (int i = 0; i < hexes.Length; i++)
-                {
-                    int hex;
-                    if (Int32.TryParse(hexes[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out hex))
-                    {
-                        list.Add(hex);
-
-                        int x = hex / 100;
-                        int y = hex % 100;
-
-                        if (x < min.X) min.X = x;
-                        if (y < min.Y) min.Y = y;
-
-                        if (x > max.X) max.X = x;
-                        if (y > max.Y) max.Y = y;
-                    }
-                }
-
-                Path = list.ToArray();
-
-                // If no position was set, use the center of the "bounding box"
-                if (LabelPosition.IsEmpty)
-                    LabelPosition = new Point((min.X + max.X + 1) / 2, (min.Y + max.Y + 1) / 2); // "+ 1" to round up
-
-                Extends = (min.X < 1 || min.Y < 1 || max.X > Astrometrics.SectorWidth || max.Y > Astrometrics.SectorHeight);
-            }
-        }
-
-        [XmlIgnoreAttribute, JsonIgnore]
-        public bool Extends { get; set; }
-
-        private BorderPath[] borderPathsCache = new BorderPath[(int)PathUtil.PathType.TypeCount];
-        public BorderPath ComputeGraphicsPath(Sector sector, PathUtil.PathType type)
-        {
-            lock (this)
-            {
-                if (borderPathsCache[(int)type] == null)
-                    borderPathsCache[(int)type] = new BorderPath(this, sector, type);
-            }
-
-            return borderPathsCache[(int)type];
-        }
-
+      subsector = Subsectors.Where(ss => !string.IsNullOrEmpty(ss.Name) && ss.Name.Equals(label, StringComparison.InvariantCultureIgnoreCase)).FirstOrDefault();
+      return subsector?.IndexNumber ?? -1;
     }
 
-    public enum LineStyle
-    {
-        Solid = 0, // Default
-        Dashed,
-        Dotted,
-        None
+    public static int QuadrantIndexFor(string label) {
+      if (label == null) throw new ArgumentNullException(nameof(label));
+
+      return label.ToLowerInvariant() switch {
+        "alpha" => 0,
+        "beta" => 1,
+        "gamma" => 2,
+        "delta" => 3,
+        _ => -1,
+      };
     }
 
-    public class Route : IAllegiance
-    {
-        public Route()
-        {
-        }
+    private WorldCollection? worlds;
+    internal virtual WorldCollection? GetWorlds(ResourceManager resourceManager, bool cacheResults = true) {
+      // Have it cached - just return it
+      if (worlds != null)
+        return worlds;
 
-        public Route(Point? startOffset = null, int start = 0, Point? endOffset = null, int end = 0, string color = null)
-            : this()
-        {
-            StartOffset = startOffset ?? Point.Empty;
-            Start = start;
-            EndOffset = endOffset ?? Point.Empty;
-            End = end;
-            if (color != null)
-                ColorHtml = color;
-        }
+      WorldCollection? data = null;
 
-        [XmlIgnoreAttribute, JsonIgnore]
-        public int Start { get; set; }
+      // Do we have data?
+      if (DataFile != null) {
+        // Yes, load/parse it.
+        data = resourceManager.GetCachedDeserializableFileObject<WorldCollection>(DataFile.FileName, mediaType: DataFile.Type);
+      } else if (Milieu != null && Milieu != SectorMap.DEFAULT_MILIEU) {
+        // Nope... maybe we can construct a dotmap from the default milieu?
+        SectorMap.Milieu map = SectorMap.ForMilieu(SectorMap.DEFAULT_MILIEU);
+        Sector? basis = map.FromLocation(this.Location);
+        if (basis == null)
+          return null;
 
-        [XmlIgnoreAttribute, JsonIgnore]
-        public int End { get; set; }
+        WorldCollection? worlds = basis.GetWorlds(resourceManager, cacheResults);
+        if (worlds == null)
+          return null;
 
-        [XmlAttribute("Start"), JsonName("Start")]
-        public string StartHex
-        {
-            get { return Astrometrics.IntToHex(Start); }
-            set { Start = Astrometrics.HexToInt(value); }
-        }
+        data = worlds.MakeDotmap();
+      }
 
-        [XmlAttribute("End"), JsonName("End")]
-        public string EndHex
-        {
-            get { return Astrometrics.IntToHex(End); }
-            set { End = Astrometrics.HexToInt(value); }
-        }
+      if (data == null)
+        return null;
 
-        [XmlIgnoreAttribute, JsonIgnore]
-        public Point StartOffset { get; set; }
+      foreach (World world in data)
+        world.Sector = this;
 
-        [XmlIgnoreAttribute, JsonIgnore]
-        public Point EndOffset { get; set; }
+      if (cacheResults)
+        worlds = data;
 
-        [XmlIgnoreAttribute, JsonIgnore]
-        public Point StartPoint { get { return new Point(Start / 100, Start % 100); } }
-
-        [XmlIgnoreAttribute, JsonIgnore]
-        public Point EndPoint { get { return new Point(End / 100, End % 100); } }
-
-        [XmlAttribute("StartOffsetX")]
-        [DefaultValueAttribute(0)]
-        public int StartOffsetX { get { return StartOffset.X; } set { StartOffset = new Point(value, StartOffset.Y); } }
-
-        [XmlAttribute("StartOffsetY")]
-        [DefaultValueAttribute(0)]
-        public int StartOffsetY { get { return StartOffset.Y; } set { StartOffset = new Point(StartOffset.X, value); } }
-
-        [XmlAttribute("EndOffsetX")]
-        [DefaultValueAttribute(0)]
-        public int EndOffsetX { get { return EndOffset.X; } set { EndOffset = new Point(value, EndOffset.Y); } }
-
-        [XmlAttribute("EndOffsetY")]
-        [DefaultValueAttribute(0)]
-        public int EndOffsetY { get { return EndOffset.Y; } set { EndOffset = new Point(EndOffset.X, value); } }
-
-
-        [XmlIgnore]
-        public LineStyle? Style { get; set; }
-        [XmlAttribute("Style"), JsonIgnore]
-        public LineStyle _Style { get { return Style.Value; } set { Style = value; } }
-        public bool ShouldSerialize_Style() { return Style.HasValue; }
-
-        [XmlIgnore]
-        public float? Width { get; set; }
-        [XmlAttribute("Width"), JsonIgnore]
-        public float _Width { get { return Width.Value; } set { Width = value; } }
-        public bool ShouldSerialize_Width() { return Width.HasValue; }
-
-        [XmlIgnore, JsonIgnore]
-        public Color? Color { get; set; }
-        [XmlAttribute("Color"), JsonName("Color")]
-        public string ColorHtml { get { return Color.HasValue ? ColorTranslator.ToHtml(Color.Value) : null; } set { Color = ColorTranslator.FromHtml(value); } }
-
-        [XmlAttribute]
-        public string Allegiance { get; set; }
-
-        [XmlAttribute]
-        public string Type { get; set; }
-
-        public override string ToString()
-        {
-            var s = "";
-
-            if (StartOffsetX != 0 || StartOffsetY != 0)
-            {
-                s += StartOffsetX.ToString(CultureInfo.InvariantCulture);
-                s += " ";
-                s += StartOffsetY.ToString(CultureInfo.InvariantCulture);
-                s += " ";
-            }
-            s += StartHex;
-            s += " ";
-            if (EndOffsetX != 0 || EndOffsetY != 0)
-            {
-                s += EndOffsetX.ToString(CultureInfo.InvariantCulture);
-                s += " ";
-                s += EndOffsetY.ToString(CultureInfo.InvariantCulture);
-                s += " ";
-            }
-            s += EndHex;
-            return s;
-        }
+      return data;
     }
 
-    public class Label : IAllegiance
-    {
-        public Label()
-        {
-            Color = DefaultColor;
+    internal void Serialize(ResourceManager resourceManager, TextWriter writer, string? mediaType, SectorSerializeOptions options) {
+      WorldCollection? worlds = GetWorlds(resourceManager);
+
+      // TODO: less hacky T5 support
+      bool isT5 = (mediaType == "TabDelimited" || mediaType == "SecondSurvey");
+
+      if (mediaType == "TabDelimited") {
+        worlds?.Serialize(writer, mediaType, options);
+        return;
+      }
+
+      if (options.includeMetadata) {
+        // Header
+        //
+        writer.WriteLine("# Generated by https://travellermap.com");
+        writer.WriteLine("# " + DateTime.Now.ToString("yyyy-MM-ddTHH:mm:sszzz", DateTimeFormatInfo.InvariantInfo));
+        writer.WriteLine();
+
+        writer.WriteLine($"# {Names[0]}");
+        writer.WriteLine($"# {X},{-Y}");
+
+        writer.WriteLine();
+        foreach (var name in Names) {
+          if (name.Lang != null)
+            writer.WriteLine($"# Name: {name.Text} ({name.Lang})");
+          else
+            writer.WriteLine($"# Name: {name}");
         }
-        public Label(int hex, string text)
-            : this()
-        {
-            Hex = hex;
-            Text = text;
+
+        if (Abbreviation != null) {
+          writer.WriteLine();
+          writer.WriteLine($"# Abbreviation: {Abbreviation}");
         }
 
-        public static Color DefaultColor { get { return Color.Yellow; } }
+        writer.WriteLine();
+        writer.WriteLine($"# Milieu: {CanonicalMilieu}");
 
-        [XmlAttribute]
-        public int Hex { get; set; }
+        if (Credits != null) {
+          string stripped = Regex.Replace(Credits, "<.*?>", "");
+          stripped = Regex.Replace(stripped, @"\s+", " ");
+          stripped = stripped.Trim();
+          writer.WriteLine();
+          writer.WriteLine($"# Credits: {stripped}");
+        }
 
-        [XmlAttribute]
-        public string Allegiance { get; set; }
+        if (DataFile != null) {
+          writer.WriteLine();
+          if (DataFile.Author != null) { writer.WriteLine($"# Author:    {DataFile.Author}"); }
+          if (DataFile.Publisher != null) { writer.WriteLine($"# Publisher: {DataFile.Publisher}"); }
+          if (DataFile.Copyright != null) { writer.WriteLine($"# Copyright: {DataFile.Copyright}"); }
+          if (DataFile.Source != null) { writer.WriteLine($"# Source:    {DataFile.Source}"); }
+          if (DataFile.Ref != null) { writer.WriteLine($"# Ref:       {DataFile.Ref}"); }
+        }
 
-        [XmlIgnoreAttribute, JsonIgnore]
-        public Color Color { get; set; }
+        writer.WriteLine();
+        for (int i = 0; i < 16; ++i) {
+          char c = (char)('A' + i);
+          Subsector ss = Subsector(c);
+          writer.WriteLine($"# Subsector {c}: {ss?.Name ?? ""}");
+        }
+        writer.WriteLine();
+      }
 
-        [XmlAttribute("Color"), JsonName("Color")]
-        public string ColorHtml { get { return ColorTranslator.ToHtml(Color); } set { Color = ColorTranslator.FromHtml(value); } }
+      if (worlds == null) {
+        if (options.includeMetadata)
+          writer.WriteLine("# No world data available");
+        return;
+      }
 
-        [XmlAttribute]
-        public string Size { get; set; }
+      // Allegiances
+      if (options.includeMetadata) {
+        // Use codes as present in the data, to match the worlds
+        foreach (string code in worlds.AllegianceCodes().OrderBy(s => s)) {
+          var alleg = GetAllegianceFromCode(code);
+          if (alleg != null) {
+            var a = isT5 ? code : SecondSurvey.T5AllegianceCodeToLegacyCode(code);
+            writer.WriteLine($"# Alleg: {a}: \"{alleg.Name}\"");
+          }
+        }
+        writer.WriteLine();
+      }
 
-        [XmlAttribute]
-        public float OffsetY { get; set; }
-
-        [XmlAttribute]
-        // TODO: Unused
-        public string RenderType { get; set; }
-
-        [XmlText]
-        public string Text { get; set; }
+      // Worlds
+      worlds.Serialize(writer, mediaType, options);
     }
 
-    [XmlRoot(ElementName = "Sectors")]
-    public class SectorCollection
-    {
-        [XmlElement("Sector")]
-        public List<Sector> Sectors { get; set; }
 
-        public void Merge(SectorCollection otherCollection)
-        {
-            if (otherCollection == null)
-                throw new ArgumentNullException("otherCollection");
-
-            if (Sectors == null)
-                Sectors = otherCollection.Sectors;
-            else if (otherCollection.Sectors != null)
-                Sectors.AddRange(otherCollection.Sectors);
-        }
+    private ClipPath[] clipPathsCache = new ClipPath[(int)PathUtil.PathType.TypeCount];
+    internal ClipPath ComputeClipPath(PathUtil.PathType type) {
+      clipPathsCache[(int)type] ??= new ClipPath(this.Bounds, type);
+      return clipPathsCache[(int)type];
     }
 
+    public Rectangle Bounds => new Rectangle(
+                    (Location.X * Astrometrics.SectorWidth) - Astrometrics.ReferenceHex.X,
+                    (Location.Y * Astrometrics.SectorHeight) - Astrometrics.ReferenceHex.Y,
+                    Astrometrics.SectorWidth, Astrometrics.SectorHeight
+                );
+
+    public Rectangle SubsectorBounds(int index) => new Rectangle(
+            (Location.X * Astrometrics.SectorWidth) - Astrometrics.ReferenceHex.X + (Astrometrics.SubsectorWidth * (index % 4)),
+            (Location.Y * Astrometrics.SectorHeight) - Astrometrics.ReferenceHex.Y + (Astrometrics.SubsectorHeight * (index / 4)),
+            Astrometrics.SubsectorWidth,
+            Astrometrics.SubsectorHeight);
+
+    public Rectangle QuadrantBounds(int index) => new Rectangle(
+            (Location.X * Astrometrics.SectorWidth) - Astrometrics.ReferenceHex.X + (Astrometrics.SubsectorWidth * 2 * (index % 2)),
+            (Location.Y * Astrometrics.SectorHeight) - Astrometrics.ReferenceHex.Y + (Astrometrics.SubsectorHeight * 2 * (index / 2)),
+            Astrometrics.SubsectorWidth * 2,
+            Astrometrics.SubsectorHeight * 2);
+
+    internal Point Center => Astrometrics.LocationToCoordinates(Location, Astrometrics.SectorCenter);
+
+    public Point SubsectorCenter(int index) {
+      int ssx = index % 4;
+      int ssy = index / 4;
+      return Astrometrics.LocationToCoordinates(Location,
+          new Hex((byte)(Astrometrics.SubsectorWidth * (2 * ssx + 1) / 2), (byte)(Astrometrics.SubsectorHeight * (2 * ssy + 1) / 2)));
+    }
+
+    private static ThreadLocal<SectorStylesheet> s_defaultStyleSheet = new ThreadLocal<SectorStylesheet>(() =>
+        SectorStylesheet.Parse(
+            Util.SharedFileReader(System.Web.Hosting.HostingEnvironment.MapPath("~/res/styles/otu.css"))));
+
+    internal SectorStylesheet? Stylesheet { get; set; }
+
+    internal SectorStylesheet.StyleResult ApplyStylesheet(string element, string? code)
+        => (Stylesheet ?? s_defaultStyleSheet.Value).Apply(element, code);
+
+    [XmlElement("Stylesheet"), JsonName("Stylesheet")]
+    public string? StylesheetText {
+      get => stylesheetText;
+      set {
+        stylesheetText = value;
+        if (value != null) {
+          Stylesheet = SectorStylesheet.Parse(value);
+          Stylesheet.Parent = s_defaultStyleSheet.Value;
+        }
+      }
+    }
+    private string? stylesheetText;
+
+    internal SectorMap.MilieuMap? MilieuMap { get; set; }
+
+    public IEnumerable<string> RoutesForWorld(World world) {
+      if (world == null)
+        throw new ArgumentNullException(nameof(world));
+
+      Location loc = new Location(Location, new Hex(world.X, world.Y));
+
+      // Collect adjacent sectors
+      List<Sector> sectors = new List<Sector>();
+      if (MilieuMap == null) {
+        sectors.Add(this);
+      } else {
+        for (int x = X - 1; x <= X + 1; ++x) {
+          for (int y = Y - 1; y <= Y + 1; ++y) {
+            var pt = new Point(x, y);
+            Sector sector = MilieuMap.FromLocation(pt);
+            if (pt == Location && sector != this)
+              throw new ApplicationException("Sector lookup did not find itself");
+            if (sector != null)
+              sectors.Add(sector);
+          }
+        }
+      }
+
+      // Collect routes linking to world
+      HashSet<string> routes = new HashSet<string>();
+      foreach (Sector sector in sectors) {
+        foreach (Route route in sector.Routes) {
+          sector.RouteToStartEnd(route, out Location start, out Location end);
+          if (start == end)
+            continue;
+
+          if (end == loc)
+            (start, end) = (end, start);
+          else if (start != loc)
+            continue;
+
+          string prefix =
+              (string.IsNullOrWhiteSpace(route.Type) || (route.Type!.ToLowerInvariant()) == "xboat") ? "Xb" : "Tr";
+
+          string s;
+          if (end.Sector == Location) {
+            s = $"{prefix}:{end.Hex}";
+          } else {
+            Sector? endSector = MilieuMap?.FromLocation(end.Sector);
+            // Dangling route into non-detailed sector.
+            if (endSector == null)
+              continue;
+            s = $"{prefix}:{endSector.Abbreviation}-{end.Hex}";
+          }
+          routes.Add(s);
+        }
+      }
+      return routes;
+    }
+
+    public void RouteToStartEnd(Route route, out Location start, out Location end) {
+      if (route == null)
+        throw new ArgumentNullException(nameof(route));
+
+      Point startSector = Location, endSector = Location;
+      startSector.Offset(route.StartOffset);
+      endSector.Offset(route.EndOffset);
+
+      start = new Location(startSector, route.Start);
+      end = new Location(endSector, route.End);
+    }
+  }
+
+  internal class Dotmap : Sector {
+    private Sector basis;
+    private WorldCollection? worlds = null;
+
+    public Dotmap(Sector basis) {
+      X = basis.X;
+      Y = basis.Y;
+      this.basis = basis;
+    }
+
+    internal override WorldCollection? GetWorlds(ResourceManager resourceManager, bool cacheResults = true) {
+      if (this.worlds != null)
+        return this.worlds;
+
+      WorldCollection? worlds = basis.GetWorlds(resourceManager, cacheResults);
+      if (worlds == null)
+        return null;
+
+      WorldCollection dots = worlds.MakeDotmap();
+      foreach (World world in dots)
+        world.Sector = this;
+
+      if (cacheResults)
+        this.worlds = dots;
+
+      return dots;
+    }
+  }
+
+  public class Product : MetadataItem {
+  }
+
+  public class Name {
+    public Name() { }
+    internal Name(string text = "", string? lang = null) {
+      Text = text;
+      Lang = lang;
+    }
+
+    [XmlText]
+    public string Text { get; set; } = "";
+
+    [XmlAttribute]
+    [DefaultValue("")]
+    public string? Lang { get; set; }
+
+    [XmlAttribute]
+    public string? Source { get; set; }
+
+    public override string ToString() => Text ?? "";
+  }
+
+  public class DataFile : MetadataItem {
+    public override string ToString() => FileName;
+
+    [XmlText]
+    public string FileName { get; set; } = string.Empty;
+
+    [XmlAttribute]
+    [DefaultValue("")]
+    public string Type { get; set; } = "SEC";
+  }
+
+  public class Subsector : MetadataItem {
+    [XmlText]
+    public string Name { get; set; } = string.Empty;
+
+    [XmlAttribute]
+    public string Index { get; set; } = string.Empty;
+
+    public int IndexNumber {
+      get {
+        if (string.IsNullOrWhiteSpace(Index))
+          return -1;
+        return (int)Index[0] - (int)'A';
+      }
+    }
+  }
+
+  public sealed class Allegiance : IAllegiance {
+    public Allegiance() { }
+    public Allegiance(string t5code, string name) {
+      T5Code = t5code;
+      Name = name;
+      LegacyCode = t5code;
+    }
+    public Allegiance(string t5code, string name, string legacyCode, string? baseCode = null, string? location = null, string? shortName = null) {
+      T5Code = t5code;
+      Name = name;
+      LegacyCode = legacyCode;
+      Base = baseCode;
+      Location = location;
+      ShortName = shortName;
+    }
+
+    [XmlText]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The four letter (or, in legacy data, two) code for the allegiance, e.g. "As" for Aslan, "Va" for Vargr,
+    /// "Im" for Imperium, and so on.
+    /// </summary>
+    [XmlAttribute("Code"), JsonName("Code")]
+    public string T5Code { get; set; } = string.Empty;
+
+    internal string LegacyCode { get => string.IsNullOrEmpty(legacyCode) ? T5Code : legacyCode!; set => legacyCode = value; }
+    private string? legacyCode;
+
+    /// <summary>
+    /// The code for the fundamental allegiance type. For example, the various MT-era Rebellion
+    /// factions (e.g. Domain of Deneb, "Dd") and cultural regions (Sylean Federation Worlds, "Sy")
+    /// have the base code "Im" for Imperium.
+    ///
+    /// Base codes should be unique across Charted Space, but other allegiance codes may not be.
+    ///
+    /// This is not the same as e.g. naval/scout bases, but it can be used to more easily distinguish
+    //  e.g. Imperial naval bases from Vargr naval bases (e.g. "Im"+"N" vs. "Va"+"N")
+    /// </summary>
+    [XmlAttribute]
+    public string? Base { get; set; }
+
+    /// <summary>
+    /// A textual summary of sectors or regions in which the allegiance occurs,
+    /// from the T5SS master spreadsheets.
+    /// </summary>
+    [XmlAttribute]
+    public string? Location { get; set; }
+
+    /// <summary>
+    /// A shorter name, for use in tables with limited width. Eliminates a lot of detail.
+    /// "NA" is used for non-aligned, client states, etc.
+    /// May be blank if not specified; fall back on the full name as needed.
+    /// </summary>
+    [XmlAttribute]
+    public string? ShortName { get; set; }
+
+    string? IAllegiance.Allegiance => T5Code;
+  }
+
+  public interface IAllegiance {
+    string? Allegiance { get; }
+  }
+
+
+  public class Border : IAllegiance {
+    public Border() {
+    }
+
+    internal Border(string path, string? color = null) : this() {
+      PathString = path;
+      if (color != null)
+        ColorHtml = color;
+    }
+
+    [XmlAttribute]
+    [DefaultValue(true)]
+    public bool ShowLabel { get; set; } = true;
+
+    [XmlAttribute]
+    [DefaultValue(false)]
+    public bool WrapLabel { get; set; }
+
+    internal Color? Color { get; set; }
+    [XmlAttribute("Color"), JsonName("Color")]
+    public string? ColorHtml {
+      get => Color.HasValue ? ColorTranslator.ToHtml(Color.Value) : null;
+      set { if (value != null) Color = ColorUtil.ParseColor(value); }
+    }
+
+    [XmlAttribute]
+    public string? Allegiance { get; set; }
+
+    internal IEnumerable<Hex> Path => path;
+    private List<Hex> path = new List<Hex>();
+
+    internal Hex LabelPosition { get; set; }
+
+    [XmlAttribute("LabelPosition"), JsonName("LabelPosition")]
+    public string LabelPositionHex {
+      get => LabelPosition.ToString(); set => LabelPosition = new Hex(value);
+    }
+
+    [XmlAttribute]
+    [DefaultValue(0f)]
+    public float LabelOffsetX { get; set; }
+
+    [XmlAttribute]
+    [DefaultValue(0f)]
+    public float LabelOffsetY { get; set; }
+
+
+
+    [XmlAttribute]
+    public string? Label { get; set; }
+
+    internal LineStyle? Style { get; set; }
+    [XmlAttribute("Style"), JsonIgnore]
+#pragma warning disable IDE1006 // Naming Styles
+    public LineStyle _Style { get => Style ?? LineStyle.Solid; set => Style = value; }
+#pragma warning restore IDE1006 // Naming Styles
+    public bool ShouldSerialize_Style() => Style.HasValue;
+
+
+    [XmlText, JsonName("Path")]
+    public string PathString {
+      get => string.Join(" ", from hex in path select hex.ToString());
+      set {
+        if (value == null) throw new ArgumentNullException(nameof(value));
+
+        string[] hexes = value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        path = (from hex in hexes select new Hex(hex)).ToList();
+        if (path.First() != path.Last())
+          path.Append(new Hex(path.First()));
+
+        // Compute the "bounding box" (in hex space)
+        Hex min = new Hex(
+            (from hex in path select hex.X).Min(),
+            (from hex in path select hex.Y).Min());
+        Hex max = new Hex(
+            (from hex in path select hex.X).Max(),
+            (from hex in path select hex.Y).Max());
+
+        // If no position was set, use the center of the "bounding box"
+        if (LabelPosition.IsEmpty)
+          LabelPosition = new Hex((byte)((min.X + max.X + 1) / 2), (byte)((min.Y + max.Y + 1) / 2)); // "+ 1" to round up
+      }
+    }
+
+    private BorderPath[] borderPathsCache = new BorderPath[(int)PathUtil.PathType.TypeCount];
+    internal BorderPath ComputeGraphicsPath(Sector sector, PathUtil.PathType type) {
+      borderPathsCache[(int)type] ??= new BorderPath(this, sector, type);
+      return borderPathsCache[(int)type];
+    }
+
+    internal string? GetLabel(Sector sector) {
+      if (!ShowLabel)
+        return null;
+      if (!string.IsNullOrEmpty(Label))
+        return Label;
+      if (Allegiance == null)
+        return null;
+      Allegiance? alleg = sector.GetAllegianceFromCode(Allegiance);
+      return alleg?.Name;
+    }
+  }
+
+  public class Region : Border {
+    public Region() { }
+    internal Region(string path, string? color = null) : base(path, color) { }
+  }
+
+  public enum LineStyle {
+    Solid = 0, // Default
+    Dashed,
+    Dotted,
+    None
+  }
+
+  public class Route : IAllegiance {
+    public Route() {
+    }
+
+    internal Route(Point? startOffset = null, int start = 0, Point? endOffset = null, int end = 0, string? color = null)
+        : this() {
+      StartOffset = startOffset ?? Point.Empty;
+      Start = new Hex(start);
+      EndOffset = endOffset ?? Point.Empty;
+      End = new Hex(end);
+      if (color != null)
+        ColorHtml = color;
+    }
+
+
+    private static void FixHex(ref Hex hex, ref sbyte offsetX, ref sbyte offsetY) {
+      // Normalize outsector links recorded as 0000...3341, etc.
+      if (hex.X < 1) {
+        hex.X = (byte)(hex.X + Astrometrics.SectorWidth);
+        --offsetX;
+      } else if (hex.X > Astrometrics.SectorWidth) {
+        hex.X = (byte)(hex.X - Astrometrics.SectorWidth);
+        ++offsetX;
+      } else {
+        hex.X = hex.X;
+      }
+
+      if (hex.Y < 1) {
+        hex.Y = (byte)(hex.Y + Astrometrics.SectorHeight);
+        --offsetY;
+      } else if (hex.Y > Astrometrics.SectorHeight) {
+        hex.Y = (byte)(hex.Y - Astrometrics.SectorHeight);
+        ++offsetY;
+      } else {
+        hex.Y = hex.Y;
+      }
+
+    }
+    internal Hex Start {
+      get => start; set { start = value; FixHex(ref start, ref startOffsetX, ref startOffsetY); }
+    }
+    internal Hex End {
+      get => end; set { end = value; FixHex(ref end, ref endOffsetX, ref endOffsetY); }
+    }
+
+    [XmlAttribute("Start"), JsonName("Start")]
+    public string StartHex {
+      get => Start.ToString(); set => Start = new Hex(value);
+    }
+
+    [XmlAttribute("End"), JsonName("End")]
+    public string EndHex {
+      get => End.ToString(); set => End = new Hex(value);
+    }
+
+    private Hex start;
+    private Hex end;
+    private sbyte startOffsetX;
+    private sbyte startOffsetY;
+    private sbyte endOffsetX;
+    private sbyte endOffsetY;
+
+    internal Point StartOffset {
+      get => new Point(startOffsetX, startOffsetY);
+      set { startOffsetX = (sbyte)value.X; startOffsetY = (sbyte)value.Y; }
+    }
+
+    internal Point EndOffset {
+      get => new Point(endOffsetX, endOffsetY);
+      set { endOffsetX = (sbyte)value.X; endOffsetY = (sbyte)value.Y; }
+    }
+
+    [XmlAttribute("StartOffsetX")]
+    [DefaultValue(0)]
+    public int StartOffsetX { get => startOffsetX; set => startOffsetX = (sbyte)value; }
+
+    [XmlAttribute("StartOffsetY")]
+    [DefaultValue(0)]
+    public int StartOffsetY { get => startOffsetY; set => startOffsetY = (sbyte)value; }
+
+    [XmlAttribute("EndOffsetX")]
+    [DefaultValue(0)]
+    public int EndOffsetX { get => endOffsetX; set => endOffsetX = (sbyte)value; }
+
+    [XmlAttribute("EndOffsetY")]
+    [DefaultValue(0)]
+    public int EndOffsetY { get => endOffsetY; set => endOffsetY = (sbyte)value; }
+
+
+    internal LineStyle? Style { get; set; }
+    [XmlAttribute("Style"), JsonIgnore]
+#pragma warning disable IDE1006 // Naming Styles
+    public LineStyle _Style { get => Style ?? LineStyle.Solid; set => Style = value; }
+#pragma warning restore IDE1006 // Naming Styles
+    public bool ShouldSerialize_Style() => Style.HasValue;
+
+    internal float? Width { get; set; }
+    [XmlAttribute("Width"), JsonIgnore]
+#pragma warning disable IDE1006 // Naming Styles
+    public float _Width { get => Width ?? 0; set => Width = value; }
+#pragma warning restore IDE1006 // Naming Styles
+    public bool ShouldSerialize_Width() => Width.HasValue;
+
+    internal Color? Color { get; set; }
+    [XmlAttribute("Color"), JsonName("Color")]
+    public string? ColorHtml {
+      get => Color.HasValue ? ColorTranslator.ToHtml(Color.Value) : null;
+      set { if (value != null) Color = ColorUtil.ParseColor(value); }
+    }
+
+    [XmlAttribute]
+    public string? Allegiance { get; set; }
+
+    [XmlAttribute]
+    public string? Type { get; set; }
+
+    public override string ToString() {
+      var s = "";
+
+      if (StartOffsetX != 0 || StartOffsetY != 0)
+        s += $"{StartOffsetX} ${StartOffsetY} ";
+      s += $"{StartHex} ";
+      if (EndOffsetX != 0 || EndOffsetY != 0)
+        s += $"{EndOffsetX} ${EndOffsetY} ";
+      s += EndHex;
+      return s;
+    }
+  }
+
+  public class Label : IAllegiance {
+    public Label() {
+      Color = DefaultColor;
+    }
+    public Label(int hex, string text)
+        : this() {
+      Hex = new Hex(hex);
+      Text = text;
+    }
+
+    public static Color DefaultColor => TravellerColors.Amber;
+
+    internal Hex Hex { get; set; }
+    [XmlAttribute("Hex"), JsonName("Hex")]
+    public string? HexString { get => Hex.ToString(); set { if (value != null) Hex = new Hex(value); } }
+
+    [XmlAttribute]
+    public string? Allegiance { get; set; }
+
+    internal Color? Color { get; set; }
+    [XmlAttribute("Color"), JsonName("Color")]
+    public string? ColorHtml {
+      get => Color == null ? null : ColorTranslator.ToHtml(Color.Value);
+      set { if (value != null) Color = ColorUtil.ParseColor(value); }
+    }
+
+    [XmlAttribute]
+    public string? Size { get; set; }
+
+    [XmlAttribute]
+    public bool Wrap { get; set; }
+
+    [XmlAttribute]
+    [DefaultValue(0f)]
+    public float OffsetX { get; set; }
+
+    [XmlAttribute]
+    [DefaultValue(0f)]
+    public float OffsetY { get; set; }
+
+    [XmlAttribute]
+    // TODO: Unused
+    public string? RenderType { get; set; }
+
+    [XmlText]
+    public string Text { get; set; } = string.Empty;
+  }
 }

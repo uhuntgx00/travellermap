@@ -1,268 +1,321 @@
-﻿using Maps.Rendering;
+﻿#nullable enable
+using Maps.Graphics;
+using Maps.Rendering;
+using Maps.Utilities;
 using System;
 using System.Drawing;
+using System.Web;
 
-namespace Maps.API
-{
-    public class PosterHandler : ImageHandlerBase
-    {
-        protected override string ServiceName { get { return "poster"; } }
+namespace Maps.API {
+  internal class PosterHandler : ImageHandlerBase {
+    protected override DataResponder GetResponder(HttpContext context) => new Responder(context);
 
-        public override void Process(System.Web.HttpContext context)
-        {
-            // NOTE: This (re)initializes a static data structure used for
-            // resolving names into sector locations, so needs to be run
-            // before any other objects (e.g. Worlds) are loaded.
-            ResourceManager resourceManager = new ResourceManager(context.Server, context.Cache);
+    private class Responder : ImageResponder {
+      public Responder(HttpContext context) : base(context) { }
+      public override void Process(ResourceManager resourceManager) {
+        Selector selector;
+        RectangleF tileRect;
+        MapOptions options = MapOptions.SectorGrid | MapOptions.SubsectorGrid | MapOptions.BordersMajor | MapOptions.BordersMinor | MapOptions.NamesMajor | MapOptions.NamesMinor | MapOptions.WorldsCapitals | MapOptions.WorldsHomeworlds;
+        Style style = Style.Poster;
+        ParseOptions(ref options, ref style);
+        string title;
+        bool clipOutsectorBorders;
+        bool transparent = false;
+        bool forceClip = false;
+        AbstractPath? clipPath = null;
 
-            Selector selector;
-            RectangleF tileRect = new RectangleF();
-            MapOptions options = MapOptions.SectorGrid | MapOptions.SubsectorGrid | MapOptions.BordersMajor | MapOptions.BordersMinor | MapOptions.NamesMajor | MapOptions.NamesMinor | MapOptions.WorldsCapitals | MapOptions.WorldsHomeworlds;
-            Stylesheet.Style style = Stylesheet.Style.Poster;
-            ParseOptions(context, ref options, ref style);
-            string title;
-            bool clipOutsectorBorders;
+        const double NormalScale = 64; // pixels/parsec - standard subsector-rendering scale
+        double scale = GetDoubleOption("scale", NormalScale).Clamp(MinScale, MaxScale);
 
-            if (HasOption(context, "x1") && HasOption(context, "x2") &&
-                HasOption(context, "y1") && HasOption(context, "y2"))
-            {
-                // Arbitrary rectangle
+        if (HasOption("x1") && HasOption("x2") &&
+            HasOption("y1") && HasOption("y2")) {
+          // Arbitrary rectangle
 
-                int x1 = GetIntOption(context, "x1", 0);
-                int x2 = GetIntOption(context, "x2", 0);
-                int y1 = GetIntOption(context, "y1", 0);
-                int y2 = GetIntOption(context, "y2", 0);
+          int x1 = GetIntOption("x1", 0);
+          int x2 = GetIntOption("x2", 0);
+          int y1 = GetIntOption("y1", 0);
+          int y2 = GetIntOption("y2", 0);
 
-                tileRect.X = Math.Min(x1, x2);
-                tileRect.Y = Math.Min(y1, y2);
-                tileRect.Width = Math.Max(x1, x2) - tileRect.X;
-                tileRect.Height = Math.Max(y1, y2) - tileRect.Y;
+          tileRect = new RectangleF() {
+            X = Math.Min(x1, x2),
+            Y = Math.Min(y1, y2)
+          };
+          tileRect.Width = Math.Max(x1, x2) - tileRect.X;
+          tileRect.Height = Math.Max(y1, y2) - tileRect.Y;
 
-                SectorMap map = SectorMap.FromName(SectorMap.DefaultSetting, resourceManager);
-                selector = new RectSelector(map, resourceManager, tileRect);
-                selector.Slop = false;
+          // NOTE: This (re)initializes a static data structure used for
+          // resolving names into sector locations, so needs to be run
+          // before any other objects (e.g. Worlds) are loaded.
+          SectorMap.Milieu map = SectorMap.ForMilieu(GetStringOption("milieu"));
+          selector = new RectSelector(map, resourceManager, tileRect, slop: false);
 
-                tileRect.Offset(-1, -1);
-                tileRect.Width += 1;
-                tileRect.Height += 1;
+          // Include specified hexes
+          tileRect.Offset(-1, -1);
+          tileRect.Width += 1;
+          tileRect.Height += 1;
 
-                title = String.Format("Poster ({0},{1}) - ({2},{3})", x1, y1, x2, y2);
-                clipOutsectorBorders = true;
+          title = $"Poster ({x1},{y1}) - ({x2},{y2})";
+          clipOutsectorBorders = true;
+        } else if (HasOption("domain")) {
+          string domain = GetStringOption("domain")!;
+          double x, y, w = 2, h = 2;
+          switch (domain.ToLowerInvariant()) {
+            case "deneb": x = -4; y = -1; title = "Domain of Deneb"; break;
+            case "vland": x = -2; y = -1; title = "Domain of Vland"; break;
+            case "ilelish": x = -2; y = 1; title = "Domain of Ilelish"; break;
+            case "antares": x = 0; y = -2; title = "Domain of Antares"; break;
+            case "sylea": x = 0; y = 0; title = "Domain of Sylea"; break;
+            case "sol": x = 0; y = 2; title = "Domain of Sol"; break;
+            case "gateway": x = 2; y = 0; title = "Domain of Gateway"; break;
+
+            // And these aren't domains, but...
+            case "foreven": x = -6; y = -1; title = "Land Grant / Foreven"; break;
+            case "imperium": x = -4; y = -1; w = 7; h = 5; title = "Third Imperium"; break;
+            case "solomani": x = -1.5; y = 2.75; w = 4; h = 2.25; title = "Solomani Confederacy"; break;
+            case "zhodani": x = -8; y = -3; w = 5; h = 3; title = "Zhodani Consulate"; break;
+            case "hive":
+            case "hiver": x = 2; y = 1; w = 6; h = 4; title = "Hive Federation"; break;
+            case "aslan": x = -8; y = 1; w = 7; h = 4; title = "Aslan Hierate"; break;
+            case "vargr": x = -4; y = -4; w = 8; h = 3; title = "Vargr Extents"; break;
+            case "kkree": x = 4; y = -2; w = 4; h = 4; title = "Two Thousand Worlds"; break;
+            case "jp": x = 0; y = -3; w = 4; h = 3; title = "Julian Protectorate"; break;
+            // TODO: Zhodani provinces
+
+            case "chartedspace": x = -8; y = -3; w = 16; h = 8; title = "Charted Space"; break;
+            case "jg": x = 160; y = 0; w = 2; h = 2; title = "Judges Guild"; break;
+
+            default:
+              throw new HttpError(404, "Not Found", $"Unknown domain: {domain}");
+          }
+
+          int x1 = (int)Math.Round(x * Astrometrics.SectorWidth - Astrometrics.ReferenceHex.X + 1);
+          int y1 = (int)Math.Round(y * Astrometrics.SectorHeight - Astrometrics.ReferenceHex.Y + 1);
+          int x2 = (int)Math.Round(x1 + w * Astrometrics.SectorWidth - 1);
+          int y2 = (int)Math.Round(y1 + h * Astrometrics.SectorHeight - 1);
+
+          tileRect = new RectangleF() {
+            X = Math.Min(x1, x2),
+            Y = Math.Min(y1, y2)
+          };
+          tileRect.Width = Math.Max(x1, x2) - tileRect.X;
+          tileRect.Height = Math.Max(y1, y2) - tileRect.Y;
+
+          // NOTE: This (re)initializes a static data structure used for
+          // resolving names into sector locations, so needs to be run
+          // before any other objects (e.g. Worlds) are loaded.
+          SectorMap.Milieu map = SectorMap.ForMilieu(GetStringOption("milieu"));
+          selector = new RectSelector(map, resourceManager, tileRect, slop: false);
+
+          // Include selected hexes
+          tileRect.Offset(-1, -1);
+          tileRect.Width += 1;
+          tileRect.Height += 1;
+
+          // Account for jagged hexes
+          tileRect.Height += 0.5f;
+          tileRect.Inflate(0.25f, 0.10f);
+          if (style == Style.Candy)
+            tileRect.Width += 0.75f;
+
+          clipOutsectorBorders = true;
+        } else {
+          // Sector - either POSTed or specified by name
+          Sector? sector = null;
+          MapOptions modifiedOptions = options & ~MapOptions.SectorGrid;
+
+          if (Context.Request.HttpMethod == "POST") {
+            bool lint = GetBoolOption("lint", defaultValue: false);
+            Func<ErrorLogger.Record, bool>? filter = null;
+            if (lint) {
+              bool hide_uwp = GetBoolOption("hide-uwp", defaultValue: false);
+              bool hide_tl = GetBoolOption("hide-tl", defaultValue: false);
+              filter = (ErrorLogger.Record record) => {
+                if (hide_uwp && record.message.StartsWith("UWP")) return false;
+                if (hide_tl && record.message.StartsWith("UWP: TL")) return false;
+                return true;
+              };
             }
-            else if (HasOption(context, "domain"))
-            {
-                string domain = GetStringOption(context, "domain");
-                int x, y, w = 2, h = 2;
-                switch (domain.ToLowerInvariant()) {
-                    case "deneb": x = -4; y = -1; title = "Domain of Deneb"; break;
-                    case "vland": x = -2; y = -1; title = "Domain of Vland";  break;
-                    case "ilelish": x = -2; y = 1; title = "Domain of Ilelish";  break;
-                    case "antares": x = 0; y = -2; title = "Domain of Antares";  break;
-                    case "sylea": x = 0; y = 0; title = "Domain of Sylea";  break;
-                    case "sol": x = 0; y = 2; title = "Domain of Sol";  break;
-                    case "gateway": x = 2; y = 0; title = "Domain of Gateway"; break;
+            ErrorLogger errors = new ErrorLogger(filter);
 
-                        // And these aren't domains, but...
-                    case "foreven": x = -6; y = -1; title = "Land Grab / Foreven"; break;
-                    case "imperium": x = -4; y = -1; w = 7; h = 5; title = "Third Imperium"; break;
-                    case "solomani": x = -2; y = 2; w = 5; h = 3; title = "Solomani Confederacy"; break;
-                    case "zhodani": x = -8; y = -3; w = 5; h = 3; title = "Zhodani Consulate"; break;
-                    case "hive":
-                    case "hiver": x = 2; y = 1; w = 6; h = 4; title = "Hiver Federation"; break;
-                    case "aslan": x = -8; y = 1; w = 7; h = 4; title = "Aslan Hierate"; break;
-                    case "vargr": x = -4; y = -4; w = 8; h = 3; title = "Vargr Extents"; break;
-                    // TODO: K'kree
-                    // TODO: Zhodani provinces
+            sector = GetPostedSector(Context.Request, errors) ??
+                throw new HttpError(400, "Bad Request", "Either file or data must be supplied in the POST data.");
+            if (lint && !errors.Empty)
+              throw new HttpError(400, "Bad Request", errors.ToString());
 
-                    case "jg": x = 160; y = 0; w = 2; h = 2; title = "Judges Guild"; break;
 
-                    default:
-                        SendError(context.Response, 404, "Not Found", String.Format("Unknown domain: {0}", domain));
-                        return;
-                }
+            title = sector.Names.Count > 0 ? sector.Names[0].Text : "User Data";
 
-                int x1 = x * Astrometrics.SectorWidth - Astrometrics.ReferenceHex.X + 1;
-                int y1 = y * Astrometrics.SectorHeight - Astrometrics.ReferenceHex.Y + 1;
-                int x2 = x1 + w * Astrometrics.SectorWidth - 1;
-                int y2 = y1 + h * Astrometrics.SectorHeight - 1;
+            // TODO: Suppress all OTU rendering.
+            modifiedOptions &= ~(MapOptions.WorldsHomeworlds | MapOptions.WorldsCapitals);
+          } else {
+            string sectorName = GetStringOption("sector") ??
+                throw new HttpError(400, "Bad Request", "No sector specified.");
 
-                tileRect.X = Math.Min(x1, x2);
-                tileRect.Y = Math.Min(y1, y2);
-                tileRect.Width = Math.Max(x1, x2) - tileRect.X;
-                tileRect.Height = Math.Max(y1, y2) - tileRect.Y;
+            SectorMap.Milieu map = SectorMap.ForMilieu(GetStringOption("milieu"));
 
-                SectorMap map = SectorMap.FromName(SectorMap.DefaultSetting, resourceManager);
-                selector = new RectSelector(map, resourceManager, tileRect);
-                selector.Slop = false;
+            sector = map.FromName(sectorName) ??
+                throw new HttpError(404, "Not Found", $"The specified sector '{sectorName}' was not found.");
 
-                tileRect.Offset(-1, -1);
-                tileRect.Width += 1;
-                tileRect.Height += 1;
+            title = sector.Names[0].Text;
+          }
 
-                // Account for jagged hexes
-                tileRect.Height += 0.5f;
-                tileRect.Inflate(0.25f, 0.10f);
-                if (style == Stylesheet.Style.Candy)
-                    tileRect.Width += 0.75f;
+          Rectangle compositing_bounds = Rectangle.Empty;
 
-                clipOutsectorBorders = true;
-            }
-            else
-            {
-                // Sector - either POSTed or specified by name
-                Sector sector = null;
-                options = options & ~MapOptions.SectorGrid;
+          if (sector != null && HasOption("subsector") && GetStringOption("subsector")!.Length > 0) {
+            string subsector = GetStringOption("subsector")!;
+            int index = sector.SubsectorIndexFor(subsector);
+            if (index == -1)
+              throw new HttpError(404, "Not Found", $"The specified subsector '{subsector}' was not found.");
 
-                if (context.Request.HttpMethod == "POST")
-                {
-                    try
-                    {
-                        bool lint = GetBoolOption(context, "lint", defaultValue: false);
-                        ErrorLogger errors = new ErrorLogger();
-                        sector = GetPostedSector(context.Request, errors);
-                        if (lint && !errors.Empty)
-                        {
-                            SendError(context.Response, 400, "Bad Request", errors.ToString());
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        SendError(context.Response, 400, "Bad Request", ex.Message);
-                        return;
-                    }
+            selector = new SubsectorSelector(resourceManager, sector, index);
 
-                    if (sector == null)
-                    {
-                        SendError(context.Response, 400, "Bad Request", "Either file or data must be supplied in the POST data.");
-                        return;
-                    }
+            tileRect = sector.SubsectorBounds(index);
 
-                    title = "User Data";
+            modifiedOptions &= ~(MapOptions.SectorGrid | MapOptions.SubsectorGrid);
 
-                    // TODO: Suppress all OTU rendering.
-                    options = options & ~MapOptions.WorldsHomeworlds & ~MapOptions.WorldsCapitals;
-                }
-                else
-                {
-                    string sectorName = GetStringOption(context, "sector");
-                    if (sectorName == null)
-                    {
-                        SendError(context.Response, 400, "Bad Request", "No sector specified.");
-                        return;
-                    }
+            compositing_bounds = sector.SubsectorBounds(index);
 
-                    SectorMap map = SectorMap.FromName(SectorMap.DefaultSetting, resourceManager);
-
-                    sector = map.FromName(sectorName);
-                    if (sector == null)
-                    {
-                        SendError(context.Response, 404, "Not Found", String.Format("The specified sector '{0}' was not found.", sectorName));
-                        return;
-                    }
-
-                    title = sector.Names[0].Text;
-                }
-
-                if (sector != null && HasOption(context, "subsector") && GetStringOption(context, "subsector").Length > 0)
-                {
-                    options = options & ~MapOptions.SubsectorGrid;
-                    string subsector = GetStringOption(context, "subsector");
-                    int index = sector.SubsectorIndexFor(subsector);
-                    if (index == -1)
-                    {
-                        SendError(context.Response, 404, "Not Found", String.Format("The specified subsector '{0}' was not found.", subsector));
-                        return;
-                    }
-
-                    selector = new SubsectorSelector(resourceManager, sector, index);
-
-                    tileRect = sector.SubsectorBounds(index);
-
-                    options &= ~(MapOptions.SectorGrid | MapOptions.SubsectorGrid);
-
-                    title = String.Format("{0} - Subsector {1}", title, 'A' + index);
-                }
-                else if (sector != null && HasOption(context, "quadrant") && GetStringOption(context, "quadrant").Length > 0)
-                {
-                    string quadrant = GetStringOption(context, "quadrant");
-                    int index;
-                    switch (quadrant.ToLowerInvariant()) {
-                        case "alpha": index = 0; quadrant = "Alpha";  break;
-                        case "beta": index = 1; quadrant = "Beta"; break;
-                        case "gamma": index = 2; quadrant = "Gamma"; break;
-                        case "delta": index = 3; quadrant = "Delta"; break;
-                        default:
-                            SendError(context.Response, 400, "Bad Request", String.Format("The specified quadrant '{0}' is invalid.", quadrant));
-                            return;
-                    }
-
-                    selector = new QuadrantSelector(resourceManager, sector, index);
-                    tileRect = sector.QuadrantBounds(index);
-
-                    options &= ~(MapOptions.SectorGrid | MapOptions.SubsectorGrid | MapOptions.SectorsMask);
-
-                    title = String.Format("{0} - {1} Quadrant", title, quadrant);
-                }
-                else
-                {
-                    selector = new SectorSelector(resourceManager, sector);
-                    tileRect = sector.Bounds;
-
-                    options &= ~(MapOptions.SectorGrid);
-                }
-
-                // Account for jagged hexes
-                tileRect.Height += 0.5f;
-                tileRect.Inflate(0.25f, 0.10f);
-                if (style == Stylesheet.Style.Candy)
-                    tileRect.Width += 0.75f;
-                clipOutsectorBorders = false;
+            title = $"{title} - Subsector {'A' + index}";
+          } else if (sector != null && HasOption("quadrant") && GetStringOption("quadrant")!.Length > 0) {
+            string quadrant = GetStringOption("quadrant")!;
+            int index;
+            switch (quadrant.ToLowerInvariant()) {
+              case "alpha": index = 0; quadrant = "Alpha"; break;
+              case "beta": index = 1; quadrant = "Beta"; break;
+              case "gamma": index = 2; quadrant = "Gamma"; break;
+              case "delta": index = 3; quadrant = "Delta"; break;
+              default:
+                throw new HttpError(400, "Bad Request", $"The specified quadrant '{quadrant}' is invalid.");
             }
 
-            const double NormalScale = 64; // pixels/parsec - standard subsector-rendering scale
-            double scale = Util.Clamp(GetDoubleOption(context, "scale", NormalScale), MinScale, MaxScale);
+            selector = new QuadrantSelector(resourceManager, sector, index);
+            tileRect = sector.QuadrantBounds(index);
 
-            int rot = GetIntOption(context, "rotation", 0) % 4;
-            bool thumb = GetBoolOption(context, "thumb", false);
+            modifiedOptions &= ~(MapOptions.SectorGrid | MapOptions.SubsectorGrid | MapOptions.SectorsMask);
 
-            Stylesheet stylesheet = new Stylesheet(scale, options, style);
+            compositing_bounds = sector.QuadrantBounds(index);
 
-            Size tileSize = new Size((int)Math.Floor(tileRect.Width * scale * Astrometrics.ParsecScaleX), (int)Math.Floor(tileRect.Height * scale * Astrometrics.ParsecScaleY));
+            title = $"{title} - {quadrant} Quadrant";
+          } else if (sector == null) {
+            throw new HttpError(400, "Bad Request", "No sector specified.");
+          } else {
+            selector = new SectorSelector(resourceManager, sector);
+            tileRect = sector.Bounds;
 
-            if (thumb)
-            {
-                tileSize.Width = (int)Math.Floor(16 * tileSize.Width / scale);
-                tileSize.Height = (int)Math.Floor(16 * tileSize.Height / scale);
-                scale = 16;
-            }
+            modifiedOptions &= ~(MapOptions.SectorGrid);
 
-            int bitmapWidth = tileSize.Width, bitmapHeight = tileSize.Height;
-            float translateX = 0, translateY = 0, angle = rot * 90;
-            switch (rot)
-            {
-                case 1: // 90 degrees clockwise
-                    Util.Swap(ref bitmapWidth, ref bitmapHeight);
-                    translateX = bitmapWidth;
-                    break;
-                case 2: // 180 degrees
-                    translateX = bitmapWidth; translateY = bitmapHeight;
-                    break;
-                case 3: // 270 degrees clockwise
-                    Util.Swap(ref bitmapWidth, ref bitmapHeight);
-                    translateY = bitmapHeight;
-                    break;
-            }
+            compositing_bounds = sector.Bounds;
+          }
 
-            Render.RenderContext ctx = new Render.RenderContext();
-            ctx.resourceManager = resourceManager;
-            ctx.selector = selector;
-            ctx.tileRect = tileRect;
-            ctx.scale = scale;
-            ctx.options = options;
-            ctx.styles = stylesheet;
-            ctx.tileSize = tileSize;
-            ctx.clipOutsectorBorders = clipOutsectorBorders;
-            ProduceResponse(context, title, ctx, new Size(bitmapWidth, bitmapHeight), rot, translateX, translateY);
+          // Account for jagged hexes
+          tileRect.Height += 0.5f;
+
+          if (GetBoolOption("compositing", false)) {
+            // Final stylesheet is computed later; various control flows up through this point
+            // modify `options`, so we can't compute it earlier.
+            Stylesheet tmp = new Stylesheet(scale, options, style);
+
+            PathUtil.PathType borderPathType = tmp.microBorderStyle == MicroBorderStyle.Square ?
+                PathUtil.PathType.Square : PathUtil.PathType.Hex;
+            ClipPath clip = new ClipPath(compositing_bounds, borderPathType);
+            clipPath = new AbstractPath(clip.clipPathPoints, clip.clipPathPointTypes);
+            tileRect.Inflate(RenderUtil.HEX_EDGE, 0);
+
+            // `modifiedOptions` is discarded in this case.
+          } else {
+            tileRect.Inflate(0.25f, 0.10f);
+            if (style == Style.Candy)
+              tileRect.Width += 0.75f;
+
+            options = modifiedOptions;
+          }
+
+          clipOutsectorBorders = false;
         }
+
+        int rot = GetIntOption("rotation", 0) % 4;
+        int hrot = GetIntOption("hrotation", 0);
+        if (hrot != 0) {
+          forceClip = true;
+          transparent = true;
+        }
+
+        bool thumb = GetBoolOption("thumb", false);
+
+        Stylesheet stylesheet = new Stylesheet(scale, options, style);
+
+        Size tileSize = new Size((int)Math.Floor(tileRect.Width * scale * Astrometrics.ParsecScaleX), (int)Math.Floor(tileRect.Height * scale * Astrometrics.ParsecScaleY));
+
+        if (thumb) {
+          tileSize.Width = (int)Math.Floor(16 * tileSize.Width / scale);
+          tileSize.Height = (int)Math.Floor(16 * tileSize.Height / scale);
+          // NOTE: Intentionally changes `scale` after stylesheet is computed.
+          scale = 16;
+        }
+
+        int bitmapWidth = tileSize.Width, bitmapHeight = tileSize.Height;
+
+        AbstractMatrix rotTransform = AbstractMatrix.Identity;
+        switch (rot) {
+          case 1: // 90 degrees clockwise
+            rotTransform.RotatePrepend(90);
+            rotTransform.TranslatePrepend(0, -bitmapHeight);
+            (bitmapWidth, bitmapHeight) = (bitmapHeight, bitmapWidth);
+            break;
+          case 2: // 180 degrees
+            rotTransform.RotatePrepend(180);
+            rotTransform.TranslatePrepend(-bitmapWidth, -bitmapHeight);
+            break;
+          case 3: // 270 degrees clockwise
+            rotTransform.RotatePrepend(270);
+            rotTransform.TranslatePrepend(-bitmapWidth, 0);
+            (bitmapWidth, bitmapHeight) = (bitmapHeight, bitmapWidth);
+            break;
+        }
+
+        // TODO: Figure out how to compose rot and hrot properly.
+        AbstractMatrix hexTransform = AbstractMatrix.Identity;
+        Size bitmapSize = new Size(bitmapWidth, bitmapHeight);
+        if (hrot != 0)
+          ApplyHexRotation(hrot, stylesheet, ref bitmapSize, ref hexTransform);
+
+        AbstractMatrix clampTransform = AbstractMatrix.Identity;
+        if (GetBoolOption("clampar", defaultValue: false)) {
+          // Landscape: 1.91:1 (1.91)
+          // Portrait: 4:5 (0.8)
+          const double MIN_ASPECT_RATIO = 0.8;
+          const double MAX_ASPECT_RATIO = 1.91;
+          double aspectRatio = (double)bitmapSize.Width / (double)bitmapSize.Height;
+          Size newSize = bitmapSize;
+          if (aspectRatio < MIN_ASPECT_RATIO) {
+            newSize.Width = (int)Math.Floor(bitmapSize.Height * MIN_ASPECT_RATIO);
+          } else if (aspectRatio > MAX_ASPECT_RATIO) {
+            newSize.Height = (int)Math.Floor(bitmapSize.Width / MAX_ASPECT_RATIO);
+          }
+          if (newSize != bitmapSize) {
+            clampTransform.TranslatePrepend(
+                (newSize.Width - bitmapSize.Width) / 2f,
+                (newSize.Height - bitmapSize.Height) / 2f);
+            bitmapSize = newSize;
+            transparent = true;
+            forceClip = true;
+          }
+        }
+
+        // Compose in this order so aspect ratio adjustments to image size (computed last)
+        // are applied first.
+        AbstractMatrix transform = AbstractMatrix.Identity;
+        transform.Prepend(clampTransform);
+        transform.Prepend(hexTransform);
+        transform.Prepend(rotTransform);
+
+        RenderContext ctx = new RenderContext(resourceManager, selector, tileRect, scale, options, stylesheet, tileSize) {
+          ForceClip = forceClip,
+          ClipOutsectorBorders = clipOutsectorBorders,
+          ClipPath = clipPath,
+        };
+        ProduceResponse(Context, title, ctx, bitmapSize, transform, transparent);
+      }
     }
+  }
 }

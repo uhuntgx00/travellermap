@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<title>World Data Sheet - Traveller Map</title>
+<meta charset="utf-8">
+<link rel="shortcut icon" href="../favicon.svg">
+<link rel="stylesheet" href="print.css?update=2026-11-03T18:48:14">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/handlebars.js/4.7.10/handlebars.min.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "../map.js": "../map.js?update=2026-11-03T18:48:14",
+    "../world_util.js": "../world_util.js?update=2026-11-03T18:48:14"
+  }
+}
+</script>
+<script type="module" src="world.js?update=2026-11-03T18:48:14"></script>
+
+<style>
+
+body {
+  position: relative;
+  width: 7in;
+  height: 8.75in;
+  padding: 0.5in;
+}
+
+
+h1 {
+  margin-top: 0;
+  margin-right: calc(-0.5in + 3px);
+  a { text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  small { font-size: 65%; }
+}
+
+
+td { vertical-align: top; }
+.nowrap { white-space: nowrap; display: inline-block; }
+
+/* Names */
+
+.names {
+  min-height: 104px;
+  max-height: 110px;
+  margin: 10px 10px 5px;
+  overflow: hidden;
+}
+
+/* World Image */
+
+#world-image {
+  visibility: hidden;
+  position: absolute;
+  top: 0.5in; right: 0.5in;
+  width: 140px;
+  height: 140px;
+  border: 2px solid black;
+}
+#world-image.ready {
+  visibility: visible;
+}
+
+/* Data Blocks */
+
+.decode {
+  white-space: nowrap; margin: 10px 10px;
+  
+  tr:first-of-type td { padding-bottom: 4px; font-weight: bold;}
+  td {
+    padding: 0; margin: 0; width: 16px; font-size: 14px; line-height: 14px;
+    /* TODO: x-vertical-align does not exist in CSS? Delete? */
+    x-vertical-align: middle;
+    text-align: center;
+    overflow: hidden;
+  }
+  img {
+    margin-top: 2px;
+  }
+
+  td:first-of-type {
+    text-align: right; padding-right: 4px; font-size: 11px; width: 150px; }
+  td:last-of-type {
+    text-align: left; padding-left: 4px; font-size: 11px; width: auto; }
+}
+
+/* Specific Data Fields */
+
+.imp-blurb { font-weight: normal; }
+
+.stars .star:after,
+.bases .base:after,
+.nobility .noble:after { content: ' \2014 '; } /* U+2014 EM DASH */
+
+.stars .star:last-child:after,
+.bases .base:last-child:after,
+.nobility .noble:last-child:after { content: ''; }
+
+.zone-amber { background-color: #FFCC00; padding: 2px 20px; display: inline-block; }
+.zone-red { background-color: #E32736; padding: 2px 20px; display: inline-block; }
+
+/* UWP Table */
+
+.uwp {
+  th { font-size: 9pt; text-align: left; }
+  td, .uwp th { padding-right: 0.5em; white-space: nowrap}
+  td { font-family: "PT Sans Narrow"; font-size: 8.5pt; }
+  a { text-decoration: none; }
+  a:hover { text-decoration: underline; }
+}
+#jumpmap { width: 236px; height: 254px; cursor: pointer; }
+#neighborhood { width: 100%; }
+
+</style>
+
+<canvas id=world-image width=280 height=280></canvas>
+
+<div id=world-data></div>
+<script id=world-template type="text/x-handlebars-template">
+
+<h1>
+{{#if Name}} <a target=_blank rel=noopener href="{{world_url}}">{{Name}}</a> {{else}} (Unnamed) {{/if}}
+<small>
+{{#if SubsectorName}} / <a target=_blank rel=noopener href="{{ss_url}}">{{SubsectorName}}</a> {{/if}}
+<a target=_blank rel=noopener href="{{sector_url}}">({{Sector}}</a> {{Hex}})
+</small>
+</h1>
+
+{{#if AllegianceName}}
+<table class=decode><tr>
+<td>Allegiance:
+<td><big>{{AllegianceName}}</big> ({{Allegiance}})
+</table>
+{{/if}}
+
+<table class=decode><tr>
+<td>System:
+<td>
+    <div class=stars>
+    {{#Stars}} <span class=star><big>{{code}}</big> <small>{{detail}}</small></span> {{/Stars}}
+    </div>
+    <div>
+      <big>{{PBG.GG}}</big> <small>Gas Giants</small>
+      &mdash;
+      <big>{{PBG.Belts}}</big> <small>Planetoid Belts</small>
+      {{#if OtherWorlds}}
+      &mdash;
+      <big>{{OtherWorlds}}</big> <small>Other Worlds</small>
+      {{/if}}
+    </div>
+    <div class=bases>
+      {{#Bases}} <span class=base>{{.}}</span> {{/Bases}}
+    </div>
+</table>
+
+
+{{#UWP}}
+<table class=decode>
+<tr><td>Universal World Profile:<td>{{Starport}}<td>{{Siz}}<td>{{Atm}}<td>{{Hyd}}<td>{{Pop}}<td>{{Gov}}<td>{{Law}}<td>&ndash;<td>{{Tech}}<td>
+    <tr><td>Starport ({{StarportBlurb}})<td colspan=9 rowspan=4><img width="144" height="49" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNDQgNDkiIGhlaWdodD0iNDkiIHdpZHRoPSIxNDQiPjxwYXRoIGQ9Ik0wIDQ4di0xaDU2VjBoMnY0OUgwdi0xem03Mi0yMy41VjBoMnY0N2g3MHYySDcyVjI0LjV6TTAgMzR2LTFoNDBWMGgydjM1SDB2LTF6bTg4LTE2LjVWMGgydjMzaDU0djJIODhWMTcuNXpNMCAyMHYtMWgyNFYwaDJ2MjFIMHYtMXptMTA0LTkuNVYwaDJ2MTloMzh2MmgtNDBWMTAuNXpNMCA2VjVoOFYwaDJ2N0gwVjZ6bTEzNi0yLjVWMGgydjVoNnYyaC04VjMuNXoiLz48L3N2Zz4=" alt=""><td>Technology Level ({{TechBlurb}})
+<tr><td>Size ({{SizBlurb}})<td>Law Level ({{LawBlurb}})
+<tr><td>Atmosphere ({{AtmBlurb}})<td>Government Type ({{GovBlurb}})
+    <tr><td>Hydrosphere ({{HydBlurb}})<td>Population ({{PopBlurb}})
+</table>
+{{/UWP}}
+
+{{#Ix}}
+<table class=decode>
+<tr><td>Importance {Ix}:<td>{<td>{{Imp}}<td>} <td> <span class=imp-blurb>{{ImpBlurb}}</span>
+</table>
+{{/Ix}}
+
+{{#Ex}}
+<table class=decode>
+<tr><td>Economics (Ex):<td>(<td>{{Res}}<td>{{Lab}}<td>{{Inf}}<td>{{Eff}}<td>)<td>
+<tr><td>Resources ({{ResBlurb}})<td colspan=6 rowspan=2><img width="96" height="21" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiAyMSIgaGVpZ2h0PSIyMSIgd2lkdGg9Ijk2Ij48cGF0aCBkPSJNMCAyMHYtMWg0MFYwaDJ2MjFIMHYtMXptNTYtOS41VjBoMnYxOWgzOHYySDU2VjEwLjV6TTAgNlY1aDI0VjBoMnY3SDBWNnptNzItMi41VjBoMnY1aDIydjJINzJWMy41eiIvPjwvc3ZnPg==" alt=""><td>Efficiency ({{EffBlurb}})
+<tr><td>Labor ({{LabBlurb}})<td>Infrastructure ({{InfBlurb}})
+</table>
+{{/Ex}}
+
+{{#Cx}}
+<table class=decode>
+<tr><td>Culture [Cx]:<td>[<td>{{Het}}<td>{{Acc}}<td>{{Str}}<td>{{Sym}}<td>]<td>
+<tr><td>Heterogeneity ({{HetBlurb}})<td colspan=6 rowspan=2><img width="96" height="21" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiAyMSIgaGVpZ2h0PSIyMSIgd2lkdGg9Ijk2Ij48cGF0aCBkPSJNMCAyMHYtMWg0MFYwaDJ2MjFIMHYtMXptNTYtOS41VjBoMnYxOWgzOHYySDU2VjEwLjV6TTAgNlY1aDI0VjBoMnY3SDBWNnptNzItMi41VjBoMnY1aDIydjJINzJWMy41eiIvPjwvc3ZnPg==" alt=""><td>Symbols ({{SymBlurb}})
+<tr><td>Acceptance ({{AccBlurb}})<td>Strangeness ({{StrBlurb}})
+</table>
+{{/Cx}}
+
+{{#if TotalPopulation }}
+<table class=decode><tr>
+<td style="vertical-align: bottom">Total Population:
+<td><big>{{PopMult}} &times; 10<sup>{{PopExp}}</sup> = {{TotalPopulation}}</big>
+</table>
+{{/if}}
+
+{{#if Nobility}}
+<table class=decode><tr>
+<td>Nobility:
+<td><big class=nobility>{{#Nobility}} <span class=noble>{{.}}</span> {{/Nobility}}</big>
+</table>
+{{/if}}
+
+{{#if Remarks}}
+<table class=decode><tr>
+<td>Remarks:
+<td style="white-space: normal">
+{{#Remarks}}<span class=nowrap><big>{{code}}</big> <small>{{detail}}</small></span>&#x20;{{/Remarks}}
+</table>
+{{/if}}
+
+{{#Zone}}
+<table class=decode><tr>
+<td>Travel Zone:
+<td><big class="zone-{{className}}">{{rule}}</big> <br> <small>Travellers' Aid Society Rating: {{rating}}</small>
+</table>
+{{/Zone}}
+
+</script>
+
+<div id=neighborhood-data></div>
+<script id=neighborhood-template type="text/x-handlebars-template">
+  <h2 style="margin-top: 0;">Jump-2 Neighborhood</h2>
+  <table id=neighborhood>
+    <tr>
+      <td><img id=jumpmap></td>
+      <td><div class=uwp>
+          <table class=uwp>
+            <tr><th>Name<th>Hex<th>UWP<th>B<th>Remarks<th>Z<th>PBG<th>A<th>Stellar</tr>
+            {{#Worlds}}
+            <tr>
+              <td><a href="?sector={{Sector}}&hex={{Hex}}">{{Name}}</a>
+              <td><a href="?sector={{Sector}}&hex={{Hex}}">{{Hex}}</a>
+              <td>{{UWP}}
+              <td>{{Bases}}
+              <td>{{Remarks}}
+              <td>{{Zone}}
+              <td>{{PBG}}
+              <td>{{Allegiance}}
+              <td>{{Stellar}}
+            {{/Worlds}}
+          </table>
+      </div></td>
+    </tr>
+  </table>
+</script>
+
+<div id=footer style="text-align: center; font-size: 8pt;">
+  The <em class="product">Traveller</em> game in all forms is owned by Mongoose Publishing. Copyright 1977 &ndash; 2024 Mongoose Publishing.
+  <a href="https://cdn.shopify.com/s/files/1/0609/6139/0839/files/Traveller_Fair_Use_Policy_2024.pdf?v=1725357857">Fair Use Policy</a>
+</div>

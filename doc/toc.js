@@ -1,21 +1,30 @@
-window.addEventListener('DOMContentLoaded', function() {
-  var $ = function(s) { return document.querySelector(s); };
-  var $$ = function(s) { return document.querySelectorAll(s); };
+window.addEventListener('DOMContentLoaded', () => {
+  const $ = s => document.querySelector(s);
+  const $$ = s => [...document.querySelectorAll(s)];
 
-  var toc = document.createElement('nav');
+  const config = $('script[src="toc.js"]');
+  const selector = config?.dataset.tocSelector || 'h2,h3';
+
+  const toc = document.createElement('nav');
   toc.className = 'toc';
-  [].slice.call($$('h2,h3,h4,h5,h6')).forEach(function(h) {
-    var a = document.createElement('a');
-    var text = h.textContent || h.innerText;
-    if (!h.id)
-      h.id = text.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z-]/g, '');;
-    a.href = '#' + h.id;
-    a.className = h.tagName;
-    a.appendChild(document.createTextNode(text));
-    toc.appendChild(a);
+  $$(selector).forEach(h => {
+    const a = document.createElement('a');
+    const text = h.textContent;
+    if (!h.id) {
+      h.id = text.toLowerCase()
+                 .replace(/[^a-z0-9 -]/g, '')
+                 .trim()
+                 .replace(/\s+/g, '-');
+    }
+    Object.assign(a, {
+      href: '#' + h.id,
+      className: h.tagName,
+      innerText: text,
+    });
+    toc.append(a);
   });
-  var title = document.createElement('h2');
-  title.appendChild(document.createTextNode('Contents'));
+  const title = document.createElement('h2');
+  title.append('Contents');
   toc.insertBefore(title, toc.firstChild);
   document.body.appendChild(toc);
 });

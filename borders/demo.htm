@@ -1,186 +1,15 @@
 <!DOCTYPE html>
 <title>Border Generation</title>
-<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-<link rel="stylesheet" href="../site.css?update=2015-07-19">
-
-<script src="../lib/polyfill/polyfill.min.js?update=2015-07-29"></script>
-<script src="borders.js"></script>
-<script>
-var $ = function(s) { return document.querySelector(s); }
-
-var allegianceMap = {
-  'Im': 'red',
-  'As': 'yellow',
-  'Kk': 'green',
-  'Va': 'olive',
-  'Zh': 'cyan',
-  'So': 'orange',
-  'Hv': 'purple',
-  'Na': 'gray'
-};
-
-var g_map = new AllegianceMap(16, 20, 1, 1);
-
-//----------------------------------------------------------------------
-//
-// View
-//
-//----------------------------------------------------------------------
-
-function makeMapDisplay(containerElement, map) {
-  var fragments = [], fragment;
-
-  var sz = 20;
-  var pad = 5;
-  var top, left = -sz;
-
-  for (x = g_map.origin_x; x < g_map.origin_x + g_map.width; ++x) {
-    left += (sz + pad);
-    top = (x % 2 ? 0 : (sz + pad) / 2) - sz;
-
-    for (y = g_map.origin_y; y < g_map.origin_y + g_map.height; ++y) {
-      top += (sz + pad);
-
-      fragment = "<div class='hex' id='hex_" + x + "_" + y + "' style='width: " + sz + "px; height: " + sz + "px; left: " + left + "px; top: " + top + "px;'>";
-      fragment += hexContents(x, y, map);
-      fragment += "<" + "/div>";
-      fragments.push(fragment);
-    }
-}
-
-  containerElement.innerHTML = fragments.join("");
-  containerElement.style.width = (g_map.width * sz + (g_map.width + 1) * pad) + "px";
-  containerElement.style.height = ((g_map.height + 0.5) * sz + (g_map.height + 1.5) * pad) + "px";
-}
-
-function updateHex(x, y) {
-  // Update view
-  $('#hex_' + x + '_' + y).innerHTML = hexContents(x, y, g_map);
-}
-
-function updateView() {
-  g_map.foreach(function(x, y) { updateHex(x, y); });
-}
-
-function updateWalks() {
-  var borders = [];
-  var bounds = g_map.getBounds();
-  var allegiance;
-  var x, y, visited = {}, label, alleg, last_alleg, path;
-
-  for (x = g_map.origin_x; x < g_map.origin_x + g_map.width; x += 1) {
-    lastalleg = UNALIGNED;
-    for (y = g_map.origin_y; y < g_map.origin_y + g_map.height; y += 1) {
-      label = hexLabel(x, y);
-      alleg = g_map.getAllegiance(x, y);
-      if (alleg !== UNALIGNED && alleg !== NON_ALIGNED && alleg !== last_alleg && !(label in visited)) {
-
-        path = walk(g_map, x, y, alleg);
-        path = path.map(function(hex) { return hexLabel(hex[0], hex[1]); });
-        path.forEach(function(label) { visited[label] = true; });
-
-        borders.push({
-          allegiance: alleg,
-          path: path
-        });
-      }
-      last_alleg = alleg;
-    }
+<meta charset="utf-8">
+<link rel="stylesheet" href="../site.css?update=2026-03-19T16:43:58">
+<script type="importmap">
+{
+  "imports": {
+    "../borders/borders.js": "../borders/borders.js?update=2026-04-08T17:28:24"
   }
-
-  borders.sort(function(a, b) { return a.allegiance < b.allegiance ? -1 : a.allegiance > b.allegiance ? 1 : 0; });
-
-
-  var html = [];
-  borders.forEach(function(border) {
-    html.push("<li>" + border.allegiance + " : " + border.path.join(" ") + "<" + "/li>");
-  });
-  $('#walks').innerHTML = html.join("");
 }
-
-function hexLabel(x, y) {
-  return (x < 10 ? "0" : "") + x + (y < 10 ? "0" : "") + y;
-}
-
-function hexContents(x, y, map) {
-  var hexNumber = hexLabel(x, y);
-  var occupied = map.isOccupied(x, y);
-  var alleg = map.getAllegiance(x, y);
-  var color = (alleg == UNALIGNED) ? "transparent" : allegianceMap[alleg];
-
-  return "<div class='hexContents' style='background-color: " + color + ";'>" +
-    "<span class='hexNumber'>" + hexNumber + "<" + "/span><br/>" +
-    (occupied ? "<span class='world'>&bull;</span>" : "") +
-    "<" + "/div>";
-}
-
-
-//----------------------------------------------------------------------
-//
-// Interaction
-//
-//----------------------------------------------------------------------
-
-function selectedAllegiance() {
-  var select = $('#allegiance');
-  return select.options[select.selectedIndex].value;
-}
-
-function clickHex(x, y) {
-  var occupied = !g_map.isOccupied(x, y);
-  g_map.setOccupied(x, y, occupied);
-  if (occupied) {
-    g_map.setAllegiance(x, y, selectedAllegiance());
-  } else {
-    g_map.setAllegiance(x, y, UNALIGNED);
-  }
-
-  updateHex(x, y);
-}
-
-//----------------------------------------------------------------------
-//
-// Initialization
-//
-//----------------------------------------------------------------------
-
-window.addEventListener('DOMContentLoaded', function() {
-  var view = $('#map');
-  makeMapDisplay(view, g_map);
-
-  view.addEventListener('click', function(e) {
-    e = e ? e : window.event;
-    var target = (e.target) ? e.target : (e.srcElement) ? e.srcElement : null;
-    while (target) {
-      if (target && target.id) {
-        var coords = target.id.split("_");
-        if (coords[0] == "hex") {
-          clickHex(coords[1], coords[2]);
-          break;
-        }
-      }
-      target = target.parentNode;
-    }
-  });
-});
-
-function clearMap() {
-  g_map.foreach(function(x, y) {
-    g_map.setAllegiance(x, y, UNALIGNED);
-    g_map.setOccupied(x, y, false);
-
-    updateHex(x, y);
-  });
-}
-
-function run() {
-  processMap(g_map, function() {
-    updateView();
-    updateWalks();
-  });
-}
-
-  </script>
+</script>
+<script type="module" src="demo.js?update=2026-04-08T17:28:24"></script>
 <style>
 .hex {
   position: absolute;
@@ -209,7 +38,7 @@ function run() {
     <div>
         Joshua Bell,
         <a href="mailto:inexorabletash@gmail.com">inexorabletash@gmail.com</a>,
-        <a href="http://www.travellermap.com">http://www.travellermap.com</a>
+        <a href="https://travellermap.com">https://travellermap.com</a>
 
         <br>
         <br>
@@ -234,14 +63,14 @@ function run() {
     Click a hex to toggle empty/occupied
     </div>
     <div>
-    <input type="button" value="Run Algorithm" onclick="run();" />
-    <input type="button" value="Clear Map" onclick="clearMap();" />
+    <input type="button" id="btnRun" value="Run Algorithm" />
+    <input type="button" id="btnClearMap" value="Clear Map" />
     </div>
     <div>
     For selected allegiance only:
-    <input type="button" value="Claim All" onclick="claimAllUnclaimed(g_map,selectedAllegiance()); updateView();" />
-    <input type="button" value="Erode" onclick="erode(g_map,selectedAllegiance(),3); updateView();" />
-    <input type="button" value="Break Spans" onclick="breakSpans(g_map,selectedAllegiance(),4); updateView();" />
+    <input type="button" id="btnClaimAll" value="Claim All" />
+    <input type="button" id="btnErode" value="Erode"  />
+    <input type="button" id="btnBreakSpans" value="Break Spans" />
     </div>
     <ul id="walks">
     </ul>

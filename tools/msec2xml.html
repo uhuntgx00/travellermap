@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<title>MSEC to XML - Traveller Map</title>
+<meta charset="utf-8">
+<link rel="shortcut icon" href="../favicon.svg">
+<link rel="stylesheet" href="../site.css?update=2026-11-03T18:48:14">
+<style>
+  #input, #output {
+    width: 1000px; height: 300px;
+    white-space: pre;
+    overflow: scroll;
+  }
+
+  .pass #summary { color: #008000; }
+  .fail #summary { color: #800000; }
+
+  #results { display: none; }
+  .pass #results, .fail #results { display: block; }
+
+</style>
+<h1 class=sitename>MSEC to XML</h1>
+<div><textarea id="input" wrap="off" placeholder="Copy and paste data or drag and drop a file here - (SEC, T5 tab delimited, or T5 column delimited)"></textarea></div>
+<div><button id="go">Convert</button>
+
+
+</div>
+<div id="results">
+  <h3>Results: <span id="summary"></span></h3>
+  <div><textarea id="output" wrap="off" readonly></textarea></div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "../map.js": "../map.js?update=2026-11-03T18:48:14"
+  }
+}
+</script>
+<script type="module">
+  import * as Traveller from '../map.js';
+
+  const Util = Traveller.Util;
+  const $ = Util.$;
+  const $$ = Util.$$;
+
+  window.addEventListener('DOMContentLoaded', () => {
+    const elem = $('#input');
+    elem.addEventListener('dragover', event => {
+      event.stopPropagation();
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+    });
+    elem.addEventListener('drop', async event => {
+      event.stopPropagation();
+      event.preventDefault();
+      const s = await blobToString(event.dataTransfer.files[0]);
+      elem.value = s;
+      $('#go').click();
+    });
+
+    // Like Blob.prototype.text(), but with specified encoding.
+    function blobTextWithEncoding(blob, encoding) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.readAsText(blob, encoding);
+        reader.onload = event => {
+          const result = reader.result;
+          if (result.indexOf('\uFFFD') !== -1 && encodings.length)
+            resolve();
+          else
+            resolve(result);
+        };
+        reader.onerror = event => { reject(reader.error); };
+      });
+    }
+
+    async function blobToString(blob) {
+      const encodings = ['utf-8', 'windows-1252'];
+      for (const encoding of encodings) {
+        const result = await blobTextWithEncoding(blob, encoding);
+        if (result === undefined)
+          continue;
+        return result;
+      }
+    }
+
+    $('#go').addEventListener('click', async () => {
+      const input = $('#input').value;
+      try {
+        const response = await fetch(Traveller.MapService.makeURL('/api/metadata'), {
+          method: 'POST',
+          body: input,
+          headers: {'Content-Type': 'text/plain', 'Accept': 'text/xml'}
+        });
+
+        if (response.ok) {
+          document.body.classList.add('pass');
+          document.body.classList.remove('fail');
+          $('#summary').innerHTML = '\u2713 No errors found';
+        } else {
+          document.body.classList.add('fail');
+          document.body.classList.remove('pass');
+          $('#summary').innerHTML = '\u2717 Errors found';
+        }
+        const text = await response.text();
+        $('#output').value = text;
+      } catch(error) {
+        document.body.classList.add('fail');
+        document.body.classList.remove('pass');
+        $('#summary').innerHTML = '\u2717 SERVICE ERROR \u2717';
+        $('#output').value = error;
+      }
+    });
+  });
+
+</script>
+<div class="editorial">
+  <p>
+    The <em class="product">Traveller</em> game in all forms is owned by Mongoose Publishing. Copyright 1977 &ndash; 2024 Mongoose Publishing.
+    <a href="https://cdn.shopify.com/s/files/1/0609/6139/0839/files/Traveller_Fair_Use_Policy_2024.pdf?v=1725357857">Fair Use Policy</a>
+</div>

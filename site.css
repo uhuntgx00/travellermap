@@ -1,4 +1,4 @@
-@import url(http://fonts.googleapis.com/css?family=Marcellus|Share+Tech+Mono);
+@import url('https://fonts.googleapis.com/css2?family=Marcellus&family=Share+Tech+Mono');
 
 /* General Text Styling */
 
@@ -21,11 +21,30 @@ h4, h5, h6 {
 h1 {
   width: 100%;
   margin-bottom: 0;
+  font-size: 30px;
   font-style: italic;
   padding-bottom: 4pt;
   border-bottom: 4pt solid black;
   margin-bottom: 4pt;
 }
+
+@media screen and (max-width: 425px)  {
+  h1 .sitename {
+    display: none;
+  }
+}
+@media screen and (min-width: 768px)  {
+  h1 {
+    padding-left: 45px;
+    background-image: url(https://travellermap.s3.amazonaws.com/images/ImperialStarburst.svg);
+    background-size: 40px 40px;
+    background-repeat: no-repeat;
+  }
+  h1.sitename::after {
+    content: "\2014 The Traveller Map";
+  }
+}
+
 h2 {
   border-bottom: 2pt solid black;
 }
@@ -43,13 +62,6 @@ h4 {
   margin-left: 1in;
   width: 6in;
 }
-@media (max-width: 7.5in)  {
-  .content { margin-left: 0; }
-}
-@media (max-width: 6.5in)  {
-  .content { width: auto; }
-  .forkme { display: none; }
-}
 
 p {
   text-indent: 2em;
@@ -57,6 +69,18 @@ p {
 p, li, dd {
   text-align: justify;
   line-height: 1.4;
+}
+
+ol.steps > li {
+  margin-top: 4px;
+  margin-bottom: 4px;
+  font-size: 12pt;
+
+  li select,
+  li button,
+  li input[type=submit] {
+    font-size: 12pt;
+  }
 }
 
 div.aside, p.aside {
@@ -76,6 +100,13 @@ a.reference {
   font-size: smaller;
   text-decoration: none;
 }
+a.stealth {
+  text-decoration: none;
+}
+a:hover.stealth {
+  text-decoration: underline;
+}
+
 
 dfn, cite {
   font-style: italic;
@@ -94,16 +125,23 @@ td.number, th.number {
   padding-right: 10pt;
 }
 
+.copyright {
+  font-family: 'Arial';
+}
 
+.highlight {
+  color: #ff2000;
+}
 
 /* Code Samples and Parameter Definitions */
 
 dl.params {
   margin-left: 20px;
+  dt {
+    font-weight: bold;
+  }
 }
-dl.params dt {
-  font-weight: bold;
-}
+
 dl.params dt, code, .code {
   text-indent: 0;
   text-align: left;
@@ -117,35 +155,57 @@ dl.params dt, code, .code {
   font-size: 110%;
   font-weight: bold;
 }
+
 pre.code {
   color: #404040;
   background-color: #f8f8f8;
 
   border: 1px solid #404040;
   padding: 10px;
-  width: 800px;
+  font-family: 'Share Tech Mono', monospace;
   white-space: pre;
 
   line-height: 150%;
   font-size: 100%;
 }
-.code .comment {
-  font-style: italic;
-  color: #c040c0;
-}
-.code .string {
-  color: #40b040;
+.code {
+  .comment {
+    font-style: italic;
+    color: #c040c0;
+  }
+  .string {
+    color: #40b040;
+  }
 }
 
 /* Form Controls */
 
 textarea {
   font-family: "Share Tech Mono", monospace;
+  width: 550px; height: 120px; white-space: pre;
+}
+
+/* Responsive Layout */
+
+@media screen and (max-width: 768px)  {
+  .content { width: auto; margin-left: 0.5in; margin-right: 0.5in; }
+}
+@media screen and (max-width: 425px)  {
+  h1 { font-size: 18pt; }
+  .content { width: auto; margin: 0; }
+  pre.code {
+    white-space: pre-wrap;
+    width: auto;
+  }
+  ul { padding-inline-start: 20px; }
+  dl.params { margin-left: 0; }
+  dl.params > dd { margin-inline-start: 10px; }
+  p.code { white-space: normal; }
 }
 
 /* Table of Contents */
 
-@media only screen and (min-width: 1000px) {
+@media screen and (min-width: 1024px) {
   nav.toc { display: block !important; }
 }
 nav.toc {
@@ -157,12 +217,33 @@ nav.toc {
   padding: 1em;
   border: 1px solid gray;
   background-color: #f8f8f8;
+
+  h2 { margin-top: 0; }
+  a { display: block; text-decoration: none; }
+  a.H1 { padding-left: 0; }
+  a.H2 { padding-left: 1em; font-weight: bold; }
+  a.H3 { padding-left: 2em; }
+  a.H4 { padding-left: 3em; font-style: italic; }
+  a.H5 { padding-left: 4em; }
+  a.H6 { padding-left: 5em; }
+
+  scroll-target-group: auto;
+
+  a:target-current {
+    background-color: lightgray;
+  }
 }
-nav.toc h2 { margin-top: 0; }
-nav.toc a { display: block; text-decoration: none; }
-nav.toc a.H1 { margin-left: 0; }
-nav.toc a.H2 { margin-left: 1em; font-weight: bold; }
-nav.toc a.H3 { margin-left: 2em; }
-nav.toc a.H4 { margin-left: 3em; font-style: italic; }
-nav.toc a.H5 { margin-left: 4em; }
-nav.toc a.H6 { margin-left: 5em; }
+
+/* Navigation Bar - when trapped in a standalone window */
+
+#navbar { display: none; }
+@media (display-mode: standalone) {
+  body {
+    padding-top: 20px;
+  }
+  #navbar {
+    position: fixed;
+    top: 10px;
+    display: initial;
+  }
+}

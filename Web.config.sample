@@ -10,7 +10,7 @@
           false at all other times. For more information, refer to the documentation about
           debugging ASP.NET files.
     -->
-    <compilation defaultLanguage="c#" debug="true" targetFramework="4.0"/>
+    <compilation defaultLanguage="c#" debug="false" targetFramework="4.6.1"/>
     <!--  CUSTOM ERROR MESSAGES
           Set customErrors mode="On" or "RemoteOnly" to enable custom error messages, "Off" to disable.
           Add <error> tags for each of the errors you want to handle.
@@ -68,23 +68,77 @@
     -->
     <globalization requestEncoding="utf-8" responseEncoding="utf-8" fileEncoding="utf-8"/>
     <xhtmlConformance mode="Legacy"/>
-
     <pages controlRenderingCompatibilityVersion="3.5" clientIDMode="AutoID"/>
 
     <!-- Disable most ASP.NET request validation -->
-    <httpRuntime requestValidationMode="2.0" />
+    <httpRuntime requestValidationMode="2.0" requestPathInvalidCharacters="&lt;,&gt;,%,&amp;,:,\,?" executionTimeout="30"/>
   </system.web>
   <system.webServer>
-    <!--
-      Compression overwrites Vary header with Vary: Content-Encoding (so Content-Type isn't respected)
-      https://connect.microsoft.com/VisualStudio/feedback/details/758474/iis-gzip-compression-filter-removes-pre-existing-vary-header
-    -->
-    <urlCompression doStaticCompression="true" doDynamicCompression="false" />
+    <urlCompression doStaticCompression="true" doDynamicCompression="true"/>
 
     <!-- Disable WebDAV so ASP.NET can handle OPTIONS header for CORS requests. -->
     <modules runAllManagedModulesForAllRequests="true">
       <remove name="WebDAVModule" />
+      <!-- <add name="PageFooter" type="Maps.HTTP.PageFooter" /> -->
     </modules>
+
+    <!-- Enable CORS -->
+    <httpProtocol>
+      <customHeaders>
+        <add name="Access-Control-Allow-Origin" value="*" />
+        <add name="Arr-Disable-Session-Affinity" value="true" />
+      </customHeaders>
+    </httpProtocol>
+
+    <!-- Pass URLs with things like + along to routing. -->
+    <security>
+      <requestFiltering allowDoubleEscaping="true">
+        <!-- Block access to specific files (404) -->
+        <hiddenSegments>
+          <add segment="package.json" />
+          <add segment="package-lock.json" />
+          <add segment="yarn.lock" />
+          <add segment="jsconfig.json" />
+          <add segment="jsconfig.sw.json" />
+          <add segment="eslint.config.js" />
+          <add segment=".env" />
+          <add segment=".gitignore" />
+          <add segment="Maps.csproj.user" />
+          <add segment=".git" />
+          <add segment=".vscode" />
+          <add segment=".vs" />
+          <add segment="node_modules" />
+          <add segment=".clang-format" />
+          <add segment="server" />
+        </hiddenSegments>
+      </requestFiltering>
+    </security>
+    <rewrite>
+      <rules>
+
+        <rule name="Remove www">
+          <match url="(.*)" ignoreCase="true" />
+          <conditions logicalGrouping="MatchAll">
+            <add input="{HTTP_HOST}" pattern="^www\.(.+)$" />
+          </conditions>
+          <action type="Redirect" url="https://{C:1}/{R:1}" redirectType="Permanent" />
+        </rule>
+
+        <rule name="Redirect to HTTPS">
+          <match url="(.*)" />
+          <conditions logicalGrouping="MatchAll" trackAllCaptures="false">
+            <add input="{HTTPS}" pattern="off" />
+            <add input="{HTTP_HOST}" pattern="localhost" negate="true" />
+          </conditions>
+          <action type="Redirect" url="https://{HTTP_HOST}/{R:1}" redirectType="Permanent" />
+        </rule>
+
+        <rule name="Extensionless Pages">
+          <match url="^((doc|make|print|tools)/\w+)$" />
+          <action type="Rewrite" url="{R:0}.html"/>
+        </rule>
+      </rules>
+    </rewrite>
     <handlers>
       <remove name="WebDAV"/>
       <remove name="OPTIONSVerbHandler"/>
@@ -97,13 +151,13 @@
       <mimeMap fileExtension=".json" mimeType="application/json" />
       <remove fileExtension=".svg"/> <!-- May be present already in IIS8 -->
       <mimeMap fileExtension=".svg" mimeType="image/svg+xml"/>
-      <mimeMap fileExtension=".sec" mimeType="text/plain" />
-      <mimeMap fileExtension=".msec" mimeType="text/plain" />
-      <mimeMap fileExtension=".t5col" mimeType="text/plain" />
-      <mimeMap fileExtension=".t5tab" mimeType="text/plain" />
-      <mimeMap fileExtension=".tab" mimeType="text/plain" />
+      <mimeMap fileExtension=".sec" mimeType="text/plain"/>
+      <mimeMap fileExtension=".msec" mimeType="text/plain"/>
+      <mimeMap fileExtension=".t5col" mimeType="text/plain"/>
+      <mimeMap fileExtension=".t5tab" mimeType="text/plain"/>
+      <mimeMap fileExtension=".tab" mimeType="text/plain"/>
     </staticContent>
-    
+
     <!-- Custom HTTP error pages -->
     <httpErrors existingResponse="Auto" errorMode="Custom">
       <remove statusCode="404" subStatusCode="-1"/>
@@ -115,7 +169,9 @@
     <add name="SqlDev" connectionString="DEVELOPMENT_CONNECTION_STRING" providerName="System.Data.SqlClient"/>
     <add name="SqlProd" connectionString="PRODUCTION_CONNECTION_STRING" providerName="System.Data.SqlClient"/>
   </connectionStrings>
+
   <appSettings>
     <add key="AdminKey" value="YOUR_KEY_HERE"/>
+    <!-- <add key="PageFooter" value="PAGE_FOOTER_HERE"/> -->
   </appSettings>
 </configuration>

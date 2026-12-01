@@ -1,38 +1,37 @@
-﻿using System;
+﻿#nullable enable
+using Maps.Utilities;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Net.Mime;
 using System.Text.RegularExpressions;
+using System.Threading;
 
-namespace Maps.Admin
-{
-    /// <summary>
-    /// Summary description for Search.
-    /// </summary>
-    public class CodesHandler : AdminHandler
-    {
+namespace Maps.Admin {
+  /// <summary>
+  /// Summary description for Search.
+  /// </summary>
+  internal class CodesHandler : AdminHandler {
+    static readonly IReadOnlyList<string> s_legacySophontCodes = new List<string> {
+      "A", // Aslan
+      "C", // Chirper
+      "D", // Droyne
+      "F", // Non-Hiver Federation Member
+      "H", // Hiver
+      "I", // Ithklur
+      "M", // Human (Provence/Tuglikki)
+      "V", // Vargr
+      "X", // Addaxur (Zhodani)
+      "Z", // Zhodani
+    };
 
-        static List<string> s_legacySophontCodes = new List<string>
-        {
-            "A", // Aslan
-            "C", // Chirper
-            "D", // Droyne
-            "F", // Non-Hiver Federation Member
-            "H", // Hiver
-            "I", // Ithklur
-            "M", // Human (Provence/Tuglikki)
-            "V", // Vargr
-            "X", // Addaxur (Zhodani)
-            "Z", // Zhodani
-        };
-
-        static RegexDictionary<string> s_knownCodes = new RegexDictionary<string>
-        {
+    static ThreadLocal<RegexMap<string>> s_knownCodes = new ThreadLocal<RegexMap<string>>(() =>
+        new RegexMap<string> {
             // General
             { @"^Rs[ABGDEZHT]$", "Rs" },
             { @"^O:[0-9]{4}(-\w+)?$", "O:nnnn" },
-            { @"^O:[A-Za-z]{4}-[0-9]{4}$", "O:nnnn (outsector)" },
+            { @"^O:[A-Za-z]{3,4}-[0-9]{4}$", "O:nnnn (outsector)" },
+            { @"^C:[0-9]{4}(-\w+)?$", "C:nnnn" },
+            { @"^C:[A-Za-z]{3,4}-[0-9]{4}$", "C:nnnn (outsector)" },
 
             // Legacy
             "Ag", "As", "Ba", "De",
@@ -40,11 +39,11 @@ namespace Maps.Admin
             "In", "Lo", "Na", "Nh",
             "Ni", "Nk", "Po", "Ri",
             "St", "Va", "Wa",
-            "An", "Cf", "Cm", "Cp", 
+            "An", "Cf", "Cm", "Cp",
             "Cs", "Cx", "Ex", "Mr",
             "Pr", "Rs",
 
-            { @"^(" + String.Join("|", s_legacySophontCodes) + @"):?(\d|w)$", "(sophont)" },
+            { @"^(" + string.Join("|", s_legacySophontCodes) + @"):?(\d|w)$", "(sophont)" },
 
             // Leviathan
             "Tp", "Tn", // Terra-prime, Terra-norm
@@ -55,7 +54,7 @@ namespace Maps.Admin
             // Other Common
             "Xb", // X-boat stop
 
-            { @"^Rw:[0-9]$", "Rw#" }, // TNE: Refugee World
+            { @"^Rw:?[0-9VZ]$", "Rw#" }, // TNE: Refugee World
 
             // LWLG
             "Hp", "Hn", // Hiver-prime, Hiver-norm
@@ -64,7 +63,7 @@ namespace Maps.Admin
             { @"^S[0-9A-F]{1,2}$", "S##" }, // Companion star orbits
 
             // Yiklerzdanzh
-            "Rn",  
+            "Rn",
             "Rv",
 
             // Traveller 5
@@ -76,70 +75,73 @@ namespace Maps.Admin
             "Cp", "Cs", "Cx", "Cy", // Political
             "Sa", "Fo", "Pz", "Da", "Ab", "An", // Special 
 
-            { @"^\[.*?\]\d*$", "(major race homeworld)" },
-            { @"^\(.*?\)\d*$", "(minor race homeworld)" },
-            { @"^(" + String.Join("|", SecondSurvey.SophontCodes) + @")(\d|W|\?)$", "(sophont)" },
-        };
+            { @"^\[.*?\][0-9?]?$", "(major race homeworld)" },
+            { @"^\(.*?\)[0-9?]?$", "(minor race homeworld)" },
+            { @"^Di\(.*?\)$", "(extinct minor race homeworld)" },
+            { @"^(" + string.Join("|", SecondSurvey.SophontCodes) + @")(\d|W|\?)$", "(sophont)" },
 
-        protected override void Process(System.Web.HttpContext context)
-        {
-            context.Response.ContentType = MediaTypeNames.Text.Plain;
-            context.Response.StatusCode = 200;
+            { @"^Mr\((" + string.Join("|", SecondSurvey.AllegianceCodes) + @")\)$", "(military rule)" },
 
-            ResourceManager resourceManager = new ResourceManager(context.Server, context.Cache);
+            { @"^{.*}$", "(comment)" }
+    });
 
-            string sectorName = GetStringOption(context, "sector");
-            string type = GetStringOption(context, "type");
-            string regex = GetStringOption(context, "regex");
+    protected override void Process(System.Web.HttpContext context, ResourceManager resourceManager) {
+      context.Response.ContentType = ContentTypes.Text.Plain;
+      context.Response.StatusCode = 200;
 
-            // NOTE: This (re)initializes a static data structure used for 
-            // resolving names into sector locations, so needs to be run
-            // before any other objects (e.g. Worlds) are loaded.
-            SectorMap.Flush();
-            SectorMap map = SectorMap.FromName(SectorMap.DefaultSetting, resourceManager);
+      string? sectorName = GetStringOption(context, "sector");
+      string? type = GetStringOption(context, "type");
+      string? regex = GetStringOption(context, "regex");
+      string? milieu = GetStringOption(context, "milieu");
 
-            var sectorQuery = from sector in map.Sectors
-                              where (sectorName == null || sector.Names[0].Text.StartsWith(sectorName, ignoreCase: true, culture: CultureInfo.InvariantCulture))
-                              && (sector.DataFile != null)
-                              && (type == null || sector.DataFile.Type == type)
-                              && (!sector.DataFile.FileName.Contains(System.IO.Path.PathSeparator)) // Skip ZCR sectors
-                              orderby sector.Names[0].Text
-                              select sector;
+      // NOTE: This (re)initializes a static data structure used for 
+      // resolving names into sector locations, so needs to be run
+      // before any other objects (e.g. Worlds) are loaded.
+      SectorMap.Flush();
+      SectorMap map = SectorMap.GetInstance();
 
-            Dictionary<string, HashSet<string>> codes = new Dictionary<string, HashSet<string>>();
+      try {
 
-            Regex filter = (regex == null) ? new Regex(".*") : new Regex(regex);
+        var sectorQuery = from sector in map.Sectors
+                          where (sectorName == null || sector.Names[0].Text.StartsWith(sectorName, ignoreCase: true, culture: CultureInfo.InvariantCulture))
+                          && (sector.DataFile != null)
+                          && (type == null || sector.DataFile.Type == type)
+                          && (!sector.Tags.Contains("ZCR"))
+                          && (!sector.Tags.Contains("meta"))
+                          && (milieu == null || sector.CanonicalMilieu == milieu)
+                          orderby sector.Names[0].Text
+                          select sector;
 
-            foreach (var sector in sectorQuery)
-            {
-                WorldCollection worlds = sector.GetWorlds(resourceManager, cacheResults: false);
-                if (worlds == null)
-                    continue;
+        Dictionary<string, HashSet<string>> codes = new Dictionary<string, HashSet<string>>();
 
-                foreach (var code in worlds
-                    .SelectMany(world => world.Codes)
-                    .Where(code => filter.IsMatch(code) && !s_knownCodes.IsMatch(code)))
-                {
-                    if (!codes.ContainsKey(code))
-                    {
-                        HashSet<string> hash = new HashSet<string>();
-                        hash.Add(sector.Names[0].Text);
-                        codes.Add(code, hash);
-                    }
-                    else
-                    {
-                        codes[code].Add(sector.Names[0].Text);
-                    }
-                }
+        Regex filter = new Regex(regex ?? ".*");
+
+        foreach (var sector in sectorQuery) {
+          WorldCollection? worlds = sector.GetWorlds(resourceManager, cacheResults: false);
+          if (worlds == null)
+            continue;
+
+          foreach (var code in worlds
+              .SelectMany(world => world.Codes)
+              .Where(code => filter.IsMatch(code) && !s_knownCodes.Value.IsMatch(code))) {
+            if (!codes.ContainsKey(code)) {
+              codes.Add(code, new HashSet<string>());
             }
-
-            foreach (var code in codes.Keys.OrderBy(s => s))
-            {
-                context.Response.Output.Write(code + " - ");
-                foreach (var sector in codes[code].OrderBy(s => s))
-                    context.Response.Output.Write(sector + " ");
-                context.Response.Output.WriteLine("");
-            }
+            codes[code].Add($"{sector.Names[0].Text} [{sector.CanonicalMilieu}]");
+          }
         }
+
+        foreach (var code in codes.Keys.OrderBy(s => s)) {
+          context.Response.Output.Write(code + " - ");
+          foreach (var sector in codes[code].OrderBy(s => s))
+            context.Response.Output.Write(sector + " ");
+          context.Response.Output.WriteLine("");
+        }
+
+      } finally {
+        SectorMap.Flush();
+        resourceManager.Flush();
+      }
     }
+  }
 }

@@ -1,16 +1,12 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <title>Sector Data Checker - Traveller Map</title>
-<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-<link rel="shortcut icon" href="../favicon.ico">
-<link rel="stylesheet" href="../site.css?update=2015-08-04">
-<script src="../lib/polyfill/polyfill.min.js?update=2015-08-15"></script>
-<script src="../lib/polyfill/es6.js?update=1969-12-31"></script>
-<script src="../lib/polyfill/url.js?update=1969-12-31"></script>
-<script src="../lib/polyfill/fetch.js?update=1969-12-31"></script>
-<script src="../map.js?update=2015-08-04"></script>
+<meta charset="utf-8">
+<link rel="shortcut icon" href="../favicon.svg">
+<link rel="stylesheet" href="../site.css?update=2026-11-03T18:48:14">
 <style>
   #input, #output {
-    width: 1000px; height: 300px;
+    box-sizing: border-box;
+    width: 100%; height: 300px;
     white-space: pre;
     overflow: scroll;
   }
@@ -19,55 +15,125 @@
   .fail #summary { color: #800000; }
 
   #results { display: none; }
-  .pass #results, .fail #results { display: block; }
+  .checking #results, .pass #results, .fail #results { display: block; }
 
 </style>
-<h1>Traveller Map - Sector Data Checker</h1>
-<div><textarea id="input" wrap="off" placeholder="Paste sector data here (SEC, T5 tab delimited, or T5 column delimited)"></textarea></div>
-<div><button id="go">Check</button></div>
+<h1 class=sitename>Sector Data Checker</h1>
+<div><textarea id="input" wrap="off" placeholder="Copy and paste data or drag and drop a file here - (SEC, T5 tab delimited, or T5 column delimited)"></textarea></div>
+<div>
+    <button id="go">Check</button>
+
+    &nbsp; &nbsp; &nbsp; &nbsp; <label><input type=checkbox id=tab> Tab Delimited Output</label>
+
+    &nbsp; &nbsp; &nbsp; &nbsp; <label><input type=checkbox id=hide-tl checked> Hide TL Errors</label>
+
+    &nbsp; &nbsp; &nbsp; &nbsp; <label><input type=checkbox id=hide-uwp> Hide all UWP Errors</label>
+
+    &nbsp; &nbsp; &nbsp; &nbsp; <label><input type=checkbox id=hide-cap> Hide captive/colony Errors</label>
+
+</div>
 <div id="results">
   <h3>Results: <span id="summary"></span></h3>
   <div><textarea id="output" wrap="off" readonly></textarea></div>
 </div>
+<script type="importmap">
+{
+  "imports": {
+    "../map.js": "../map.js?update=2026-11-03T18:48:14"
+  }
+}
+</script>
+<script type="module">
+  import * as Traveller from '../map.js';
+  const Util = Traveller.Util;
+  const $ = Util.$;
+  const $$ = Util.$$;
+  
+  window.addEventListener('DOMContentLoaded', () => {
 
-<script>
-  window.addEventListener('DOMContentLoaded', function () {
-    'use strict';
-    var $ = function (s) { return document.querySelector(s); };
+    const elem = $('#input');
+    elem.addEventListener('dragover', event => {
+      event.stopPropagation();
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+    });
+    elem.addEventListener('drop', async event => {
+      event.stopPropagation();
+      event.preventDefault();
+      const s = await blobToString(event.dataTransfer.files[0]);
+      elem.value = s;
+      $('#go').click();
+    });
 
-    $('#go').addEventListener('click', function () {
-      var input = $('#input').value;
-      fetch(Traveller.MapService.makeURL('/api/sec', {lint: 1}), {
-        method: 'POST',
-        body: input,
-        headers: {'Content-Type': 'text/plain'}
-      }).then(function(response) {
+    // Like Blob.prototype.text(), but with specified encoding.
+    function blobTextWithEncoding(blob, encoding) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.readAsText(blob, encoding);
+        reader.onload = event => {
+          const result = reader.result;
+          if (result.indexOf('\uFFFD') !== -1 && encodings.length)
+            resolve();
+          else
+            resolve(result);
+        };
+        reader.onerror = event => { reject(reader.error); };
+      });
+    }
+
+    async function blobToString(blob) {
+      const encodings = ['utf-8', 'windows-1252'];
+      for (const encoding of encodings) {
+        const result = await blobTextWithEncoding(blob, encoding);
+        if (result === undefined)
+          continue;
+        return result;
+      }
+    }
+
+    $('#go').addEventListener('click', async () => {
+      try {
+        $('#summary').innerHTML = '\u231B Checking...';
+        $('#output').value = '';
+        document.body.classList.remove('pass');
+        document.body.classList.remove('fail');
+        document.body.classList.add('checking');
+        const input = $('#input').value;
+        const response = await fetch(Traveller.MapService.makeURL(
+          '/api/sec', {
+            lint: 1,
+            type: $('#tab').checked ? 'TabDelimited' : 'SecondSurvey',
+            'hide-tl': $('#hide-tl').checked ? 1 : 0,
+            'hide-uwp': $('#hide-uwp').checked ? 1 : 0,
+            'hide-cap': $('#hide-cap').checked ? 1 : 0
+          }), {
+            method: 'POST',
+            body: input,
+            headers: {'Content-Type': 'text/plain'}
+          });
         if (response.ok) {
           document.body.classList.add('pass');
-          document.body.classList.remove('fail');
+          document.body.classList.remove('checking');
           $('#summary').innerHTML = '\u2713 No errors found';
         } else {
           document.body.classList.add('fail');
-          document.body.classList.remove('pass');
+          document.body.classList.remove('checking');
           $('#summary').innerHTML = '\u2717 Errors found';
         }
-        return response.text();
-      }).then(function(text) {
+        const text = await response.text();
         $('#output').value = text;
-      }).catch(function(error) {
+      } catch(error) {
         document.body.classList.add('fail');
-        document.body.classList.remove('pass');
+        document.body.classList.remove('checking');
         $('#summary').innerHTML = '\u2717 SERVICE ERROR \u2717';
         $('#output').value = error;
-      });
+      }
     });
   });
 
 </script>
 <div class="editorial">
   <p>
-    The <em class="product">Traveller</em> game in all forms is owned by Far
-    Future Enterprises. Copyright &copy; 1977 &ndash; 2015 Far Future
-    Enterprises.
-    <a href="http://farfuture.net/FFEFairUsePolicy2008.pdf">Fair Use Policy</a>
+    The <em class="product">Traveller</em> game in all forms is owned by Mongoose Publishing. Copyright 1977 &ndash; 2024 Mongoose Publishing.
+    <a href="https://cdn.shopify.com/s/files/1/0609/6139/0839/files/Traveller_Fair_Use_Policy_2024.pdf?v=1725357857">Fair Use Policy</a>
 </div>

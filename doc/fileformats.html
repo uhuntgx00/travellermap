@@ -1,31 +1,37 @@
 <!DOCTYPE html>
 <title>Sector Data File Formats - Traveller Map</title>
-<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-<link rel="shortcut icon" href="../favicon.ico">
+<meta charset="utf-8">
+<link rel="shortcut icon" href="../favicon.svg">
 <link rel="stylesheet" href="../site.css">
 <meta name="viewport" content="initial-scale=1, width=device-width">
-<script src="../lib/polyfill/polyfill.min.js?update=2015-08-15"></script>
 
 <style>
-table.format { margin-left: -0.75in; }
-table.format { border: none; border-collapse: separate; }
-table.format .numbers td { border: none; color: gray; }
-table.format .characters td { border: 1px solid black; margin: 2px; font-size: 16pt; font-family: 'Share Tech Mono', monospace; vertical-align: middle; text-align: center; }
-table.format .characters.small td { font-size: 12pt; }
-table.format .fields td.field { background-color: #e0e0e0; }
+table.format {
+  margin-left: -0.75in;
+  border: none; border-collapse: separate;
 
-table.fields { margin: 20px 0; }
-table.fields, table.fields td, table.fields th { border: 1px solid black }
-table.fields th.columns { width: 70px; }
-table.fields th.field { width: 140px; }
-table.fields th.example { width: 140px; }
-table.fields td.example { font-family: 'Share Tech Mono', monospace; }
-table.fields th.details { x-width: 200px; }
+  .numbers td { border: none; color: gray; }
+  .characters td { border: 1px solid black; margin: 2px; font-size: 16pt; font-family: 'Share Tech Mono', monospace; vertical-align: middle; text-align: center; }
+  .characters.small td { font-size: 12pt; }
+  .fields td.field { background-color: #e0e0e0; }
+}
+
+table.fields {
+  margin: 20px 0;
+  border: 1px solid black;
+
+  td,  th { border: 1px solid black }
+  th.columns { width: 70px; }
+  th.field { width: 140px; }
+  th.example { width: 140px; }
+  td.example { font-family: 'Share Tech Mono', monospace; }
+  th.details { x-width: 200px; }
+}
 
 pre.example { font-family: 'Share Tech Mono', monospace; }
 </style>
 
-<h1>The Traveller Map - Sector Data File Formats</h1>
+<h1 class=sitename>Sector Data File Formats</h1>
 
 <div class="content">
 
@@ -69,19 +75,12 @@ File Format</a> for more details.
 
 </div>
 
-<section id="toc">
-<h3>Contents</h3>
-<ul>
-  <li><a href="#trader">Trader</a></li>
-  <li><a href="#genie">GEnie ("Sunbane")</a></li>
-  <li><a href="#sec">Legacy "SEC"</a></li>
-  <li><a href="#t5tab">T5 Tab Delimited</a></li>
-  <li><a href="#t5col">T5 Column Delimited</a></li>
-</ul>
-</section>
-
 <section id="trader">
 <h2>TRADER Format</h2>
+
+<p class=highlight>
+    NOTE: This format is documented for posterity; it is not supported by the site's tools.
+</p>
 
 <p>
 The original electronic format for sector data was defined
@@ -254,7 +253,7 @@ data published in GDW's <cite>The Spinward Marches Campaign</cite>.
 Joe Fugate of Digest Group Publications generated data for the
 Imperium and several surrounding sectors, 35 in total. This data was
 made available to the public by uploading to the
-<a target="_blank" href="https://en.wikipedia.org/wiki/GEnie">GEnie</a> information
+<a target=_blank rel=noopener href="https://en.wikipedia.org/wiki/GEnie">GEnie</a> information
 service. It was later hosted on an FTP file server named "Sunbane".
 This dataset is often referred to as "GENII" <i>(sic)</i> or most commonly
 "the Sunbane data".
@@ -297,7 +296,7 @@ truncated.
 The file helpfully includes a self-documenting, multi-line header:
 </p>
 
-<pre class="code" style="width: 50em">
+<pre class="code" style="font-size: 80%">
 Spinward Marches
  1-13: Name
 15-18: HexNbr
@@ -706,18 +705,21 @@ take more than one byte, but most of Earth's writing systems can be
 represented using <a href="http://unicode.org">Unicode</a>.
 
 This is a line-oriented, plain text,
-<a href="http://en.wikipedia.org/wiki/Tab-separated_values">tab-delimited</a> format.
+<a href="https://en.wikipedia.org/wiki/Tab-separated_values">tab-delimited</a> format.
 
 Lines in the file are terminated with either LF (U+000A) or CR+LF (U+000D, U+000A).
 
 Every line in the file has fields separated by the Tab character
 (U+0009). There is no escaping mechanism &ndash; neither tabs nor line
-breaking characters may occur within fields. Comments are not supported.
-Blank lines should be ignored.
+breaking characters may occur within fields.
 </p>
 
 <p>
-The first line in the file is the <dfn>header</dfn>; it is tab-delimited
+Blank lines are ignored. Lines starting with <code>#</code> (U+0023) are ignored.
+</p>
+
+<p>
+The first non-blank/non-comment line in the file is the <dfn>header</dfn>; it is tab-delimited
 and defines the fields. The fields do not appear in a fixed order.
 Parsers should read the header line and use it to construct a
 field index to field name mapping for use with the rest of the file.
@@ -761,6 +763,10 @@ These commonly include:
 <section id="t5col">
 <h2>T5 Column Delimited Format</h2>
 
+<p class=highlight>
+  NOTE: If not explicitly specified by request headers, the site's tools only auto-detect this format if the <code>{Ix}</code>, <code>(Ex)</code> and <code>[Cx]</code> headers are present. Otherwise another format will be inferred. Include those fields in the header (even if the content is blank) to use this format.
+</p>
+
 <p>
 Although the tab-delimited format is the most convenient for interchange
 it is difficult for humans to read. This document establishes an extensible,
@@ -773,11 +779,19 @@ The format utilizes the UTF-8 encoding. Therefore, each character may
 take more than one byte, but most of Earth's writing systems can be
 represented using <a href="http://unicode.org">Unicode</a>.
 This is a variable-width, line-oriented format. Fields are fixed
-width, separated by one space, left aligned and padded by spaces.
+width, separated by at least one space, left aligned and padded by spaces.
 Lines in the file are terminated with either LF
 (U+000A) or CR+LF (U+000D, U+000A).
 There is no escaping mechanism  &ndash; neither tabs nor
 line breaking characters may occur within fields.
+</p>
+
+<p>
+NOTE: At this time, Unicode code points beyond U+FFFF are not
+correctly supported by the site. This is because the underlying
+implementation internally uses .NET's UTF-16 representation for
+strings, and characters beyond U+FFFF encode into two UTF-16 code
+units, which mean column counts will be incorrect.
 </p>
 
 <p>
@@ -791,7 +805,7 @@ the field names. The header line is composed of field
 names padded by spaces. The header line is followed by a
 <dfn>separator line</dfn> which defines the field widths.
 The separator line is composed of runs of <code>-</code> (U+002D)
-characters separated by space characters (U+0020).
+characters separated by one or more space characters (U+0020).
 To parse the file, the header line should be saved, then the
 separator line parsed to determine field widths and offsets.
 The header line can then be parsed to determine field names.
@@ -799,6 +813,12 @@ The fields do not appear in a fixed order; after parsing
 the separator line and the header line, a field index to field
 name mapping can be constructed to use for parsing the rest of
 the file.
+</p>
+
+<p>
+Leading and trailing spaces on the separator line are permitted.
+Non-space characters that appear in any line between fields
+result in a parse error.
 </p>
 
 <p>
@@ -1144,18 +1164,8 @@ Hex, Name, UWP, Remarks, Ix, Ex, Cx, N, B, Z, PBG, W, A, Stellar.
 
 <div class="editorial">
   <p>
-    The <em class="product">Traveller</em> game in all forms is owned by Far
-Future Enterprises. Copyright &copy; 1977 &ndash; 2015 Far Future
-Enterprises.
-    <a href="http://farfuture.net/FFEFairUsePolicy2008.pdf">Fair Use Policy</a>
+    The <em class="product">Traveller</em> game in all forms is owned by Mongoose Publishing. Copyright 1977 &ndash; 2024 Mongoose Publishing.
+    <a href="https://cdn.shopify.com/s/files/1/0609/6139/0839/files/Traveller_Fair_Use_Policy_2024.pdf?v=1725357857">Fair Use Policy</a>
 </div>
 
-<!-- Google Analytics -->
-<script>
-  (function(i,s,o,g,r,a,m){i['GoogleAnalyticsObject']=r;i[r]=i[r]||function(){
-  (i[r].q=i[r].q||[]).push(arguments)},i[r].l=1*new Date();a=s.createElement(o),
-  m=s.getElementsByTagName(o)[0];a.async=1;a.src=g;m.parentNode.insertBefore(a,m)
-  })(window,document,'script','//www.google-analytics.com/analytics.js','ga');
-  ga('create', 'UA-18610679-2', 'auto');
-  ga('send', 'pageview');
-</script>
+<script src="toc.js"></script>

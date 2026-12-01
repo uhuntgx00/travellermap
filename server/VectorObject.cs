@@ -1,348 +1,231 @@
-using PdfSharp.Drawing;
-using PdfSharp.Drawing.Layout;
+#nullable enable
+using Json;
+using Maps.Graphics;
+using Maps.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Xml.Serialization;
 
-namespace Maps.Rendering
-{
-    public class MapObject
-    {
+namespace Maps.Rendering {
+  public class MapObject {
 
+  }
+
+  public class VectorObject : MapObject {
+    private Byte[]? pathDataTypes;
+
+    public VectorObject() {
     }
 
-    public class VectorObject : MapObject
-    {
-        private PointF[] m_pathDataPoints;
-        private Byte[] m_pathDataTypes;
+    public string? Name { get; set; }
 
-        public VectorObject()
-        {
+
+    internal float MinScale { get; set; }
+    internal float MaxScale { get; set; }
+
+    public float OriginX { get; set; }
+    public float OriginY { get; set; }
+    public float ScaleX { get; set; }
+    public float ScaleY { get; set; }
+    public float NameX { get; set; }
+    public float NameY { get; set; }
+
+    private RectangleF cachedBounds;
+    public RectangleF Bounds {
+      get {
+        // Compute bounds if not already set
+        if (cachedBounds.IsEmpty && PathDataPoints?.Length > 0) {
+          cachedBounds.Location = PathDataPoints[0];
+
+          for (int i = 1; i < PathDataPoints.Length; ++i) {
+            PointF pt = PathDataPoints[i];
+            if (pt.X < cachedBounds.X) { float d = cachedBounds.X - pt.X; cachedBounds.X = pt.X; cachedBounds.Width += d; }
+            if (pt.Y < cachedBounds.Y) { float d = cachedBounds.Y - pt.Y; cachedBounds.Y = pt.Y; cachedBounds.Height += d; }
+
+            if (pt.X > cachedBounds.Right) { cachedBounds.Width = pt.X - cachedBounds.X; }
+            if (pt.Y > cachedBounds.Bottom) { cachedBounds.Height = pt.Y - cachedBounds.Y; }
+          }
         }
+        return cachedBounds;
+      }
 
-        public string Name { get; set; }
-
-
-        [XmlIgnore]
-        public float MinScale { get; set; }
-
-        [XmlIgnore]
-        public float MaxScale { get; set; }
-
-        public float OriginX { get; set; }
-        public float OriginY { get; set; }
-        public float ScaleX { get; set; }
-        public float ScaleY { get; set; }
-        public float NameX { get; set; }
-        public float NameY { get; set; }
-
-        private RectangleF m_bounds;
-        public RectangleF Bounds
-        {
-            get
-            {
-                // Compute bounds if not already set
-                if (m_bounds.IsEmpty && m_pathDataPoints != null && m_pathDataPoints.Length > 0)
-                {
-                    m_bounds.Location = m_pathDataPoints[0];
-
-                    for (int i = 1; i < m_pathDataPoints.Length; ++i)
-                    {
-                        PointF pt = m_pathDataPoints[i];
-                        if (pt.X < m_bounds.X) { float d = m_bounds.X - pt.X; m_bounds.X = pt.X; m_bounds.Width += d; }
-                        if (pt.Y < m_bounds.Y) { float d = m_bounds.Y - pt.Y; m_bounds.Y = pt.Y; m_bounds.Height += d; }
-
-                        if (pt.X > m_bounds.Right) { m_bounds.Width = pt.X - m_bounds.X; }
-                        if (pt.Y > m_bounds.Bottom) { m_bounds.Height = pt.Y - m_bounds.Y; }
-                    }
-                }
-                return m_bounds;
-            }
-
-            set { m_bounds = value; }
-        }
-
-        [XmlIgnore]
-        public RectangleF TransformedBounds
-        {
-            get
-            {
-                RectangleF bounds = Bounds;
-
-                bounds.X -= OriginX;
-                bounds.Y -= OriginY;
-
-                bounds.X *= ScaleX;
-                bounds.Y *= ScaleY;
-                bounds.Width *= ScaleX;
-                bounds.Height *= ScaleY;
-                if (bounds.Width < 0)
-                {
-                    bounds.X += bounds.Width;
-                    bounds.Width = -bounds.Width;
-                }
-                if (bounds.Height < 0)
-                {
-                    bounds.Y += bounds.Height;
-                    bounds.Height = -bounds.Height;
-                }
-
-                return bounds;
-            }
-        }
-
-        [XmlIgnore]
-        public PointF NamePosition
-        {
-            get
-            {
-                RectangleF bounds = TransformedBounds;
-
-                PointF center = new PointF(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
-
-                center.X += bounds.Width * (NameX / Bounds.Width);
-                center.Y += bounds.Height * (NameY / Bounds.Height);
-
-                return center;
-            }
-        }
-
-
-        public MapOptions MapOptions { get; set; }
-
-        public PointF[] PathDataPoints { get { return m_pathDataPoints; } set { m_pathDataPoints = value; } }
-        public Byte[] PathDataTypes
-        {
-            get
-            {
-                if (m_pathDataTypes == null)
-                {
-                    List<byte> types = new List<byte>(m_pathDataPoints.Length);
-                    types.Add((byte)PathPointType.Start);
-                    for (int i = 1; i < m_pathDataPoints.Length; ++i)
-                        types.Add((byte)PathPointType.Line);
-                    m_pathDataTypes = types.ToArray();
-                }
-
-                return m_pathDataTypes;
-            }
-            set { m_pathDataTypes = value; }
-        }
-
-        // NOTE: Can't cacheResults a GraphicsPath - not free threaded
-        [XmlIgnore]
-        public XGraphicsPath Path
-        {
-            get
-            {
-                if (PathDataPoints == null)
-                    return null;
-
-                return new XGraphicsPath(PathDataPoints, PathDataTypes, XFillMode.Alternate);
-            }
-        }
-
-        #region EditingTools
-#if DEBUG
-        private bool flattened = false;
-        public void Flatten( XMatrix matrix, double flatness )
-        {
-            lock( this )
-            {
-                if( flattened )
-                    return;
-                flattened = true;
-
-                XGraphicsPath path = this.Path;
-                path.Flatten( matrix, flatness );
-
-                m_pathDataPoints = path.Internals.GdiPath.PathPoints;
-                m_pathDataTypes = path.Internals.GdiPath.PathTypes;
-            }
-        }
-
-        public void Decimate()
-        {
-            if (m_pathDataPoints == null || m_pathDataTypes == null)
-                return;
-
-            int length = m_pathDataPoints.Length;
-            List<PointF> newPoints = new List<PointF>(length);
-            List<byte> newTypes = new List<byte>(length);
-
-            for (int i = 0; i < length; i++)
-            {
-                if (((PathPointType)(m_pathDataTypes[i]) != PathPointType.Line) ||
-                    (i % 2 == 1))
-                {
-                    newPoints.Add(m_pathDataPoints[i]);
-                    newTypes.Add(m_pathDataTypes[i]);
-                }
-            }
-
-            m_pathDataPoints = newPoints.ToArray();
-            m_pathDataTypes = newTypes.ToArray();
-        }
-#endif
-        #endregion EditingTools
-
-        public void Draw(XGraphics graphics, RectangleF rect, MapOptions options, XPen pen)
-        {
-            if (graphics == null)
-                throw new ArgumentNullException("graphics");
-
-            RectangleF bounds = TransformedBounds;
-
-            //graphics.DrawRectangle( new XPen(XColors.Yellow, 1), bounds.X, bounds.Y, bounds.Width, bounds.Height );
-
-            if (bounds.IntersectsWith(rect))
-            {
-                XGraphicsPath path = Path;
-                using (RenderUtil.SaveState(graphics))
-                {
-                    XMatrix matrix = new XMatrix();
-                    matrix.ScalePrepend(ScaleX, ScaleY);
-                    matrix.TranslatePrepend(-OriginX, -OriginY);
-                    graphics.MultiplyTransform(matrix, XMatrixOrder.Prepend);
-                    graphics.DrawPath(pen, path);
-                }
-            }
-        }
-
-        public void DrawName(XGraphics graphics, RectangleF rect, MapOptions options, XFont font, XBrush textBrush, LabelStyle labelStyle)
-        {
-            if (graphics == null)
-                throw new ArgumentNullException("graphics");
-
-            RectangleF bounds = TransformedBounds;
-
-            if (bounds.IntersectsWith(rect))
-            {
-                if (Name != null)
-                {
-                    string str = Name;
-                    if (labelStyle.Uppercase)
-                        str = str.ToUpperInvariant();
-            
-                    PointF pos = NamePosition;// PointF( bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2 );
-
-                    using (RenderUtil.SaveState(graphics))
-                    {
-                        XMatrix matrix = new XMatrix();
-                        matrix.TranslatePrepend(pos.X, pos.Y);
-                        matrix.ScalePrepend(1.0f / Astrometrics.ParsecScaleX, 1.0f / Astrometrics.ParsecScaleY);
-                        matrix.RotatePrepend(-labelStyle.Rotation); // Rotate it
-                        graphics.MultiplyTransform(matrix, XMatrixOrder.Prepend);
-
-                        XSize size = graphics.MeasureString(str, font);
-                        graphics.TranslateTransform(-size.Width / 2, -size.Height / 2); // Center the text
-                        RectangleF textBounds = new RectangleF(0, 0, (float)size.Width, (float)size.Height * 2); // *2 or it gets cut off at high sizes
-
-                        XTextFormatter tf = new XTextFormatter(graphics);
-                        tf.Alignment = XParagraphAlignment.Center;
-                        tf.DrawString(str, font, textBrush, textBounds);
-                    }
-                }
-            }
-        }
-
-        public void Fill(XGraphics graphics, RectangleF rect, Brush fillBrush)
-        {
-            if (graphics == null)
-                throw new ArgumentNullException("graphics");
-
-            RectangleF bounds = TransformedBounds;
-
-            if (bounds.IntersectsWith(rect))
-            {
-                XGraphicsPath path = Path;
-
-                using (RenderUtil.SaveState(graphics))
-                {
-                    XMatrix matrix = new XMatrix();
-                    matrix.ScalePrepend(ScaleX, ScaleY);
-                    matrix.TranslatePrepend(-OriginX, -OriginY);
-                    graphics.MultiplyTransform(matrix);
-                    graphics.DrawPath(fillBrush, path);
-                }
-            }
-        }
+      set { cachedBounds = value; }
     }
 
+    internal RectangleF TransformedBounds {
+      get {
+        RectangleF bounds = Bounds;
 
-    [XmlRoot(ElementName = "Worlds")]
-    public class WorldObjectCollection
-    {
-        [XmlElement("World")]
-        public List<WorldObject> Worlds { get; set; }
-    }
+        bounds.X -= OriginX;
+        bounds.Y -= OriginY;
 
-
-    public class WorldObject : MapObject
-    {
-        public WorldObject()
-        {
-            LabelBiasX = 1;
-            LabelBiasY = 1;
+        bounds.X *= ScaleX;
+        bounds.Y *= ScaleY;
+        bounds.Width *= ScaleX;
+        bounds.Height *= ScaleY;
+        if (bounds.Width < 0) {
+          bounds.X += bounds.Width;
+          bounds.Width = -bounds.Width;
+        }
+        if (bounds.Height < 0) {
+          bounds.Y += bounds.Height;
+          bounds.Height = -bounds.Height;
         }
 
-        public string Name { get; set; }
-
-        [XmlIgnore]
-        public float MinScale { get; set; }
-
-        [XmlIgnore]
-        public float MaxScale { get; set; }
-
-        public MapOptions MapOptions { get; set; }
-
-        public Location Location { get; set; }
-
-        public int LabelBiasX { get; set; }
-        public int LabelBiasY { get; set; }
-
-
-        public void Paint(XGraphics graphics, RectangleF rect, MapOptions options, Color dotColor, XBrush labelBrush, XFont labelFont)
-        {
-            if (graphics == null)
-                throw new ArgumentNullException("graphics");
-
-            Point pt = Astrometrics.LocationToCoordinates(Location);
-
-            using (RenderUtil.SaveState(graphics))
-            {
-
-                graphics.SmoothingMode = XSmoothingMode.HighSpeed;
-                graphics.TranslateTransform(pt.X, pt.Y);
-                graphics.ScaleTransform(1.0f / Astrometrics.ParsecScaleX, 1.0f / Astrometrics.ParsecScaleY);
-
-                const float radius = 3;
-
-                XBrush brush = new XSolidBrush(dotColor);
-                XPen pen = new XPen(dotColor);
-                graphics.DrawEllipse(brush, -radius / 2, -radius / 2, radius, radius);
-
-                graphics.SmoothingMode = XSmoothingMode.HighQuality;
-                graphics.DrawEllipse(pen, -radius / 2, -radius / 2, radius, radius);
-
-                XStringFormat format = (LabelBiasX == -1) ? RenderUtil.StringFormatTopRight :
-                    (LabelBiasX == 1) ? RenderUtil.StringFormatTopLeft : RenderUtil.StringFormatTopCenter;
-
-                XSize size = graphics.MeasureString(Name, labelFont);
-                XPoint pos = new XPoint(0, 0);
-
-                //pos.X += ( LabelBiasX * radius / 2 ) + ( -size.Width  * ( 1 - LabelBiasX ) / 2.0f );
-                pos.Y += (LabelBiasY * radius / 2) + (-size.Height * (1 - LabelBiasY) / 2.0f);
-                pos.X += (LabelBiasX * radius / 2);
-                //pos.Y += ( LabelBiasY * radius / 2 );
-
-                graphics.DrawString(Name, labelFont, labelBrush, pos.X, pos.Y, format);
-
-            }
-        }
-
+        return bounds;
+      }
     }
 
+    internal PointF NamePosition {
+      get {
+        RectangleF bounds = TransformedBounds;
+
+        PointF center = new PointF(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
+
+        center.X += bounds.Width * (NameX / Bounds.Width);
+        center.Y += bounds.Height * (NameY / Bounds.Height);
+
+        return center;
+      }
+    }
+
+    internal Color? Color { get; set; }
+    [XmlElement("Color")]
+    public string? ColorHtml {
+      get => Color.HasValue ? ColorTranslator.ToHtml(Color.Value) : null;
+      set { if (value != null) Color = ColorUtil.ParseColor(value); }
+    }
+
+    public MapOptions MapOptions { get; set; }
+
+    public PointF[]? PathDataPoints { get; set; }
+    public Byte[] PathDataTypes {
+      get {
+        if (PathDataPoints == null)
+          throw new ApplicationException("Invalid VectorObject - PathDataPoints required");
+
+        if (pathDataTypes == null) {
+          List<byte> types = new List<byte>(PathDataPoints.Length) { 
+            (byte)PathPointType.Start 
+          };
+          for (int i = 1; i < PathDataPoints.Length; ++i)
+            types.Add((byte)PathPointType.Line);
+          pathDataTypes = types.ToArray();
+        }
+
+        return pathDataTypes;
+      }
+      set { pathDataTypes = value; }
+    }
+
+    internal AbstractPath Path {
+      get {
+        if (PathDataPoints == null)
+          throw new ApplicationException("Invalid VectorObject - PathDataPoints required");
+
+        return new AbstractPath(PathDataPoints, PathDataTypes);
+      }
+    }
+
+    internal void Draw(AbstractGraphics graphics, RectangleF rect, AbstractPen pen, AbstractBrush? brush = null) {
+      if (graphics == null)
+        throw new ArgumentNullException(nameof(graphics));
+
+      RectangleF bounds = TransformedBounds;
+      if (bounds.IntersectsWith(rect)) {
+        var path = Path;
+        using (graphics.Save()) {
+          graphics.ScaleTransform(ScaleX, ScaleY);
+          graphics.TranslateTransform(-OriginX, -OriginY);
+          graphics.DrawPath(pen, path);
+          if (brush != null && brush.Color != System.Drawing.Color.Transparent) {
+            graphics.DrawPath(brush, path);
+          }
+        }
+      }
+    }
+
+    // Used for names from vector files (macro borders, rifts)
+    internal void DrawName(AbstractGraphics graphics, RectangleF rect, AbstractFont font, AbstractBrush textBrush, LabelStyle labelStyle) {
+      if (graphics == null)
+        throw new ArgumentNullException(nameof(graphics));
+
+      RectangleF bounds = TransformedBounds;
+
+      if (bounds.IntersectsWith(rect)) {
+        if (Name != null) {
+          string str = Name;
+          if (labelStyle.Uppercase)
+            str = str.ToUpperInvariant();
+
+          PointF pos = NamePosition;// PointF( bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2 );
+
+          using (graphics.Save()) {
+            graphics.TranslateTransform(pos.X, pos.Y);
+            graphics.ScaleTransform(1.0f / Astrometrics.ParsecScaleX, 1.0f / Astrometrics.ParsecScaleY);
+            graphics.RotateTransform(-labelStyle.Rotation); // Rotate it
+
+            RenderUtil.DrawString(graphics, str, font, textBrush, 0, 0);
+          }
+        }
+      }
+    }
+  }
+
+
+  [XmlRoot(ElementName = "Worlds")]
+  public class WorldObjectCollection {
+    [XmlElement("World")]
+    public List<WorldObject> Worlds { get; } = new List<WorldObject>();
+  }
+
+  public class WorldObject : MapObject {
+    public string Name { get; set; } = "";
+
+    internal float MinScale { get; set; }
+    internal float MaxScale { get; set; }
+
+    public MapOptions MapOptions { get; set; }
+
+    public Location Location { get; set; }
+
+    public int LabelBiasX { get; set; } = 1;
+    public int LabelBiasY { get; set; } = 1;
+
+
+    internal void Paint(AbstractGraphics graphics, Color dotColor, AbstractBrush labelBrush, AbstractFont labelFont) {
+      if (graphics == null)
+        throw new ArgumentNullException(nameof(graphics));
+
+      Point pt = Astrometrics.LocationToCoordinates(Location);
+
+      using (graphics.Save()) {
+        graphics.TranslateTransform(pt.X, pt.Y);
+        graphics.ScaleTransform(1.0f / Astrometrics.ParsecScaleX, 1.0f / Astrometrics.ParsecScaleY);
+
+        const float radius = 3;
+
+        AbstractBrush brush = new AbstractBrush(dotColor);
+        AbstractPen pen = new AbstractPen(dotColor);
+        graphics.SmoothingMode = SmoothingMode.HighQuality;
+        graphics.DrawEllipse(pen, brush, -radius / 2, -radius / 2, radius, radius);
+
+        RenderUtil.TextFormat format;
+        if (LabelBiasX > 0)
+          format = LabelBiasY < 0 ? RenderUtil.TextFormat.BottomLeft : LabelBiasY > 0 ? RenderUtil.TextFormat.TopLeft : RenderUtil.TextFormat.MiddleLeft;
+        else if (LabelBiasX < 0)
+          format = LabelBiasY < 0 ? RenderUtil.TextFormat.BottomRight : LabelBiasY > 0 ? RenderUtil.TextFormat.TopRight : RenderUtil.TextFormat.MiddleRight;
+        else
+          format = LabelBiasY < 0 ? RenderUtil.TextFormat.BottomCenter : LabelBiasY > 0 ? RenderUtil.TextFormat.TopCenter : RenderUtil.TextFormat.Center;
+
+        float y = (LabelBiasY * radius / 2);
+        float x = (LabelBiasX * radius / 2);
+
+        RenderUtil.DrawString(graphics, Name, labelFont, labelBrush, x, y, format);
+      }
+    }
+
+  }
 }

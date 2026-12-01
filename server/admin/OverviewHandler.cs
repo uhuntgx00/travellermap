@@ -1,74 +1,64 @@
-﻿using Maps.API;
+﻿#nullable enable
+using Maps.API;
+using Maps.Graphics;
 using Maps.Rendering;
-using System;
 using System.Drawing;
 using System.Web;
 
-namespace Maps.Admin
-{
-    public class OverviewHandler : AdminHandler
-    {
-        IHttpHandler impl = new OverviewImpl();
+namespace Maps.Admin {
+  internal class OverviewHandler : AdminHandler {
+    IHttpHandler impl = new OverviewImpl();
 
-        protected override void Process(System.Web.HttpContext context)
-        {
-            impl.ProcessRequest(context);
-        }
-
-        class OverviewImpl : Maps.API.ImageHandlerBase
-        {
-            protected override string ServiceName { get { return "overview"; } }
-
-            public override void Process(System.Web.HttpContext context)
-            {
-                ResourceManager resourceManager = new ResourceManager(context.Server, context.Cache);
-
-                MapOptions options = MapOptions.SectorGrid | MapOptions.FilledBorders;
-                Stylesheet.Style style = Stylesheet.Style.Poster;
-                ParseOptions(context, ref options, ref style);
-
-                double x = -0.5;
-                double y = -0.5;
-                double scale = 2;
-                Size tileSize = new Size(1000, 1000);
-
-                RectangleF tileRect = new RectangleF();
-                tileRect.X = (float)(x * tileSize.Width / (scale * Astrometrics.ParsecScaleX));
-                tileRect.Y = (float)(y * tileSize.Height / (scale * Astrometrics.ParsecScaleY));
-                tileRect.Width = (float)(tileSize.Width / (scale * Astrometrics.ParsecScaleX));
-                tileRect.Height = (float)(tileSize.Height / (scale * Astrometrics.ParsecScaleY));
-
-                DateTime dt = DateTime.Now;
-
-                Render.RenderContext ctx = new Render.RenderContext();
-                ctx.resourceManager = resourceManager;
-                ctx.selector = new RectSelector(
-                    SectorMap.FromName(SectorMap.DefaultSetting, resourceManager),
-                    resourceManager,
-                    tileRect);
-                ctx.tileRect = tileRect;
-                ctx.scale = scale;
-                ctx.options = options;
-                ctx.styles = new Stylesheet(scale, options, style);
-                ctx.tileSize = tileSize;
-                ctx.silly = false;
-                ctx.clipOutsectorBorders = true;
-
-                ctx.styles.microRoutes.visible = true;
-                ctx.styles.macroRoutes.visible = false;
-                ctx.styles.macroBorders.visible = false;
-                ctx.styles.microBorders.visible = true;
-                ctx.styles.capitals.visible = false;
-                ctx.styles.worlds.visible = true;
-                ctx.styles.worldDetails = WorldDetails.Dotmap;
-                ctx.styles.showAllSectorNames = false;
-                ctx.styles.showSomeSectorNames = false;
-                ctx.styles.macroNames.visible = false;
-                ctx.styles.pseudoRandomStars.visible = false;
-                ctx.styles.fillMicroBorders = true;
-
-                ProduceResponse(context, "Overview", ctx, tileSize);
-            }
-        }
+    // TODO: Passed resourceManager is discarded. Avoid creating it.
+    protected override void Process(HttpContext context, ResourceManager resourceManager) {
+      impl.ProcessRequest(context);
     }
+
+    class OverviewImpl : ImageHandlerBase {
+      protected override DataResponder GetResponder(HttpContext context) => new Responder(context);
+
+      private class Responder : ImageResponder {
+        public Responder(HttpContext context) : base(context) { }
+        public override void Process(ResourceManager resourceManager) {
+          MapOptions options = MapOptions.SectorGrid | MapOptions.FilledBorders;
+          Style style = Style.Poster;
+          ParseOptions(ref options, ref style);
+
+          float x = -0.5f;
+          float y = -0.5f;
+          float scale = 2;
+          Size tileSize = new Size(1000, 1000);
+
+          RectangleF tileRect = new RectangleF() {
+            X = x * tileSize.Width / (scale * Astrometrics.ParsecScaleX),
+            Y = y * tileSize.Height / (scale * Astrometrics.ParsecScaleY),
+            Width = tileSize.Width / (scale * Astrometrics.ParsecScaleX),
+            Height = tileSize.Height / (scale * Astrometrics.ParsecScaleY)
+          };
+          Selector selector = new RectSelector(
+              SectorMap.ForMilieu(GetStringOption("milieu")),
+              resourceManager,
+              tileRect);
+          Stylesheet styles = new Stylesheet(scale, options, style);
+          styles.microRoutes.visible = true;
+          styles.macroRoutes.visible = false;
+          styles.macroBorders.visible = false;
+          styles.microBorders.visible = true;
+          styles.capitals.visible = false;
+          styles.worlds.visible = true;
+          styles.worldDetails = WorldDetails.Dotmap;
+          styles.showAllSectorNames = false;
+          styles.showSomeSectorNames = false;
+          styles.macroNames.visible = false;
+          styles.pseudoRandomStars.visible = false;
+          styles.fillMicroBorders = true;
+
+          RenderContext ctx = new RenderContext(resourceManager, selector, tileRect, scale, options, styles, tileSize) {
+            ClipOutsectorBorders = true
+          };
+          ProduceResponse(Context, "Overview", ctx, tileSize, AbstractMatrix.Identity);
+        }
+      }
+    }
+  }
 }
